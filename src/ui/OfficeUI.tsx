@@ -10,12 +10,15 @@ import type { TimeOfDay } from '@/scene/OfficeScene'
 import { counts } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
 import { BotChat } from './BotChat'
+import { CardEditor } from './CardEditor'
+import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
 import { Composer } from './Composer'
 import { DonePanel } from './DonePanel'
 import { Login } from './Login'
 import { NowPanel } from './NowPanel'
 import { NoWebGL } from './NoWebGL'
+import { Onboarding } from './Onboarding'
 import { ResultReader } from './ResultReader'
 import { useShortcuts } from './shortcuts'
 import { TopBar } from './TopBar'
@@ -53,6 +56,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const [locked, setLocked] = useState(false)
   const [panels, setPanels] = useState(true)
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('now')
+  const [editCard, setEditCard] = useState(false)
   const snapshot = api.snapshot
 
   const waiting = snapshot ? counts(snapshot, now).waiting : 0
@@ -99,6 +103,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
                 filmMode={film}
                 locked={locked}
                 reducedMotion={reducedMotion}
+                insets={showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }}
                 onBotClick={openBot}
               />
             </Suspense>
@@ -130,6 +135,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           onSimulate={() => (api.simulated ? api.stopSimulation() : api.startSimulation())}
           onHidePanels={() => setPanels((v) => !v)}
           onLogout={() => void api.logout()}
+          onEditCard={() => setEditCard(true)}
         />
       )}
 
@@ -154,7 +160,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           !showPanels && 'pointer-events-none translate-x-4 opacity-0',
         )}
       >
-        {chatBot ? (
+        {snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 && !chatBot ? (
+          <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
+        ) : chatBot ? (
           <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={(b, t) => void api.send(b, t)} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />
         ) : (
           <NowPanel snapshot={snapshot} now={now} onAnswer={(b, t, q) => void api.send(b, t, q)} onOpenBot={openBot} />
@@ -166,6 +174,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       </div>
 
       <ResultReader task={reader} onClose={() => setReader(null)} />
+      <CardEditor open={editCard} card={snapshot.card} onSave={api.saveFacts} onOpenChange={setEditCard} />
       <CommandPalette
         open={palette}
         onOpenChange={setPalette}

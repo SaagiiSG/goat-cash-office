@@ -100,7 +100,7 @@ describe('renderMarkdown', () => {
 
 describe('OfficeUI', () => {
   it('keeps panels and the message box working when WebGL is unavailable', () => {
-    render(<OfficeUI api={fakeApi({ snapshot: withBots(emptySnapshot(), {}) })} />)
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
     expect(screen.getByText(/3D оффисыг харуулж чадсангүй/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Дууссан' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Одоо' })).toBeInTheDocument()

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BOTS } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { displayStatus } from '@/state/derive'
-import { CameraRig } from './CameraRig'
+import { CameraRig, type Insets } from './CameraRig'
 import { Customer } from './Customer'
 import { BotActor, type Handoff } from './motion/BotActor'
 import type { Quality } from './bot/materials'
@@ -34,6 +34,7 @@ export interface OfficeSceneProps {
   filmMode: boolean
   locked: boolean
   reducedMotion: boolean
+  insets?: Insets
   onBotClick: (id: BotId) => void
 }
 
@@ -58,7 +59,7 @@ function useHandoffs(snapshot: Snapshot) {
   return { active, finish }
 }
 
-export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, locked, reducedMotion, onBotClick }: OfficeSceneProps) {
+export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, onBotClick }: OfficeSceneProps) {
   const time = resolveTime(timeOfDay)
   const L = LIGHT[time]
   const now = Date.now()
@@ -90,7 +91,7 @@ export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, loc
         />
       ))}
       {snapshot.card.customer && <Customer card={snapshot.card} reducedMotion={reducedMotion} />}
-      <CameraRig focus={focus} filmMode={filmMode} locked={locked} reducedMotion={reducedMotion} />
+      <CameraRig focus={focus} filmMode={filmMode} locked={locked} reducedMotion={reducedMotion} insets={insets} />
       {quality === 'high' ? (
         <EffectComposer>
           <Bloom mipmapBlur luminanceThreshold={1.6} intensity={0.35} />

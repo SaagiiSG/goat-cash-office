@@ -23,6 +23,7 @@ export interface TopBarProps {
   onSearch: () => void
   onSimulate: () => void
   onHidePanels: () => void
+  onEditCard: () => void
   onLogout: () => void
 }
 
@@ -99,6 +100,7 @@ export function TopBar(p: TopBarProps) {
             <Ellipsis className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuItem onClick={p.onEditCard}>{mn.card.edit}</DropdownMenuItem>
             <DropdownMenuItem onClick={p.onToggleLock}>{p.locked ? mn.menu.unlock : mn.menu.lock}</DropdownMenuItem>
             <DropdownMenuItem onClick={p.onSimulate}>{p.simulated ? mn.menu.stopSimulate : mn.menu.simulate}</DropdownMenuItem>
             <DropdownMenuItem onClick={p.onHidePanels}>

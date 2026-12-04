@@ -12,14 +12,15 @@ export function UiPreview() {
     const s = emptySnapshot()
     return {
       ...s,
-      bots: s.bots.map((b) => ({ ...b, arrived: true, updatedAt: Date.now() })),
-      card: { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга', customer: '25-35 насны ээжүүд' },
-      onboarding: 'done',
+      bots: s.bots.map((b) => ({ ...b, arrived: params.has('onboarding') ? ['lead', 'researcher'].includes(b.id) : true, updatedAt: Date.now() })),
+      card: params.has('onboarding') ? { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол' } : { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга', customer: '25-35 насны ээжүүд' },
+      onboarding: params.has('onboarding') ? 'asking' : 'done',
     }
   })
   useEffect(() => {
     const t0 = Date.now() - 30_000
     const speed = Number(params.get('speed') ?? 20)
+    if (params.has('onboarding')) return
     const timers = simulateDay(5).map((step) => window.setTimeout(() => setSnapshot((s) => applyEvent(s, shiftEvent(step.event, t0))), step.atMs / speed))
     return () => timers.forEach(clearTimeout)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
