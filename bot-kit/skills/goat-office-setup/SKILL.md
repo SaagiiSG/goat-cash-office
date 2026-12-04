@@ -60,9 +60,17 @@ npm run deploy 2>&1 | tee /tmp/goat-deploy.log
 OFFICE_URL=$(grep -Eo 'https://[a-z0-9.-]+\.workers\.dev' /tmp/goat-deploy.log | head -1); echo "$OFFICE_URL"
 ```
 
-Don't set `NODE_ENV=production` (it skips the build tools). If deploy says the account needs a **workers.dev
-subdomain**, ask the member: "dash.cloudflare.com → Workers & Pages-ийг нэг удаа нээгээд subdomain нэр сонгоно уу",
-then run `npm run deploy` again. If `OFFICE_URL` is empty, read the URL from the deploy log yourself.
+Don't set `NODE_ENV=production` (it skips the build tools). If the account had no **workers.dev subdomain**,
+wrangler registers one by itself, named after the worker; if that fails because the name is taken, ask the member:
+"dash.cloudflare.com → Workers & Pages-ийг нээгээд өөрийн subdomain нэр сонгоно уу", then run `npm run deploy`
+again. If `OFFICE_URL` is empty, read the URL from the deploy log yourself.
+
+A brand-new workers.dev address needs a few minutes for its certificate. Until then curl fails with an SSL
+handshake error. Wait until this prints the version before step 5:
+
+```sh
+until curl -sS -m 8 "$OFFICE_URL/api/version"; do sleep 15; done; echo
+```
 
 ## 4. Set the five secrets
 
