@@ -6,6 +6,10 @@ import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 import { hasWebGL } from '@/lib/webgl'
+import { useIsPhone } from '@/lib/useIsPhone'
+import { pickQuality } from '@/scene/quality'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
 import { counts } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
@@ -36,6 +40,16 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
+function useWindowHeight() {
+  const [h, setH] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const on = () => setH(window.innerHeight)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return h
+}
+
 function useNow(ms = 15_000) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -49,6 +63,13 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const now = useNow()
   const reducedMotion = useReducedMotion()
   const webgl = useMemo(() => hasWebGL(), [])
+  const phone = useIsPhone()
+  const winH = useWindowHeight()
+  const quality = useMemo(
+    () => pickQuality({ width: window.innerWidth, dpr: window.devicePixelRatio, cores: navigator.hardwareConcurrency || undefined, reducedMotion }),
+    [phone, reducedMotion], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const sheetH = Math.round(winH * 0.55)
   const [chatBot, setChatBot] = useState<BotId | null>(null)
   const [reader, setReader] = useState<Task | null>(null)
   const [palette, setPalette] = useState(false)
@@ -98,12 +119,12 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
               <OfficeScene
                 snapshot={snapshot}
                 timeOfDay={timeOfDay}
-                quality="high"
+                quality={quality.level}
                 focus={chatBot ?? undefined}
                 filmMode={film}
                 locked={locked}
                 reducedMotion={reducedMotion}
-                insets={showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }}
+                insets={phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }}
                 onBotClick={openBot}
               />
             </Suspense>
@@ -145,16 +166,37 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         </p>
       )}
 
-      <aside
+      {phone && !film && (
+        <PhoneSheet
+          snapshot={snapshot}
+          now={now}
+          heightPx={sheetH}
+          onAnswer={(b, t, q) => void api.send(b, t, q)}
+          onOpenBot={(id) => setChatBot(id)}
+          onOpenTask={openTask}
+          onSend={(b, t) => void api.send(b, t)}
+          top={snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : undefined}
+        />
+      )}
+      {phone && (
+        <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
+          <SheetContent side="bottom" className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl p-0">
+            <SheetTitle className="sr-only">{mn.chat.back}</SheetTitle>
+            {chatBot && <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={(b, t) => void api.send(b, t)} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />}
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {!phone && <aside
         className={cn(
           'panel absolute top-20 bottom-24 left-4 z-10 flex w-[300px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out',
           !showPanels && 'pointer-events-none -translate-x-4 opacity-0',
         )}
       >
         <DonePanel snapshot={snapshot} now={now} onOpen={setReader} />
-      </aside>
+      </aside>}
 
-      <aside
+      {!phone && <aside
         className={cn(
           'panel absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out',
           !showPanels && 'pointer-events-none translate-x-4 opacity-0',
@@ -167,11 +209,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         ) : (
           <NowPanel snapshot={snapshot} now={now} onAnswer={(b, t, q) => void api.send(b, t, q)} onOpenBot={openBot} />
         )}
-      </aside>
+      </aside>}
 
-      <div className={cn('panel absolute bottom-5 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', !showPanels && 'pointer-events-none opacity-0')}>
+      {!phone && <div className={cn('panel absolute bottom-5 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', !showPanels && 'pointer-events-none opacity-0')}>
         <Composer placeholder={mn.composer.placeholder} onSend={(b, t) => void api.send(b, t)} />
-      </div>
+      </div>}
 
       <ResultReader task={reader} onClose={() => setReader(null)} />
       <CardEditor open={editCard} card={snapshot.card} onSave={api.saveFacts} onOpenChange={setEditCard} />

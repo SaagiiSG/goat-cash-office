@@ -57,7 +57,7 @@ export function TopBar(p: TopBarProps) {
           <Dot className={cn(state === 'live' ? 'bg-status-live motion-safe:animate-pulse' : state === 'simulation' ? 'bg-status-waiting' : state === 'offline' ? 'bg-status-error' : 'bg-status-idle')} />
           {mn.connection[state]}
         </span>
-        <span className="inline-flex h-6 items-center rounded-full bg-secondary px-2.5 text-[11px] font-semibold tabular-nums">{p.snapshot.tier}</span>
+        <span className="hidden h-6 items-center rounded-full bg-secondary px-2.5 text-[11px] font-semibold tabular-nums sm:inline-flex">{p.snapshot.tier}</span>
         <span className="hidden items-center gap-3 border-l border-border pl-3 text-xs text-muted-foreground lg:flex">
           <span className="inline-flex items-center gap-1.5">
             <Dot className="bg-status-working" />
