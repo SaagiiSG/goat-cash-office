@@ -1,0 +1,90 @@
+export type BotId = 'lead' | 'coach' | 'researcher' | 'offer' | 'creative' | 'media' | 'analyst'
+export type Tier = 'T1' | 'T2' | 'T3'
+export type BotStatus = 'working' | 'idle' | 'waiting' | 'error'
+export type ReportKind = 'start' | 'step' | 'waiting' | 'error' | 'done' | 'reply' | 'idle'
+
+export interface ReportIn {
+  bot: BotId
+  kind: ReportKind
+  task?: string
+  title?: string
+  text?: string
+  step?: string
+  handoffTo?: BotId
+  replyTo?: string
+  result?: string
+  question?: { id: string; options?: string[] }
+  approveInGrok?: boolean
+}
+
+export interface Task {
+  id: string
+  bot: BotId
+  title: string
+  status: 'active' | 'waiting' | 'error' | 'done'
+  step?: string
+  startedAt: number
+  updatedAt: number
+  handoffTo?: BotId
+  result?: string
+  question?: { id: string; text: string; options?: string[]; approveInGrok?: boolean }
+}
+
+export interface ChatMessage {
+  id: string
+  bot: BotId | 'team'
+  from: 'member' | BotId
+  text: string
+  at: number
+  replyTo?: string
+  state: 'sent' | 'failed' | 'answered'
+}
+
+export interface BotState {
+  id: BotId
+  status: BotStatus
+  taskId?: string
+  lastText?: string
+  updatedAt: number
+  arrived: boolean
+}
+
+export interface Card {
+  sell?: string
+  channel?: string
+  country?: string
+  revenueUsd?: number
+  adSpendUsd?: number
+  problem?: string
+  goal?: string
+  customer?: string
+}
+
+export interface FeedItem {
+  id: number
+  at: number
+  bot: BotId
+  kind: ReportKind | 'chat'
+  text: string
+  handoffTo?: BotId
+}
+
+export interface Snapshot {
+  version: string
+  bots: BotState[]
+  tasks: Task[]
+  messages: ChatMessage[]
+  feed: FeedItem[]
+  card: Card
+  tier: Tier
+  onboarding: 'new' | 'asking' | 'done'
+}
+
+export type LiveEvent =
+  | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'bot'; bot: BotState }
+  | { type: 'task'; task: Task }
+  | { type: 'message'; message: ChatMessage }
+  | { type: 'feed'; item: FeedItem }
+  | { type: 'card'; card: Card; tier: Tier }
+  | { type: 'onboarding'; state: Snapshot['onboarding'] }
