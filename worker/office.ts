@@ -1,15 +1,246 @@
 import { DurableObject } from 'cloudflare:workers'
+import { BOTS, isBotId } from '@shared/bots'
+import type { BotState, Card, ChatMessage, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
+import { tierFromRevenue } from '@shared/tier'
+import { OFFICE_VERSION } from '@shared/version'
 import { safeEqual, signSession } from './auth'
 import type { Env } from './env'
+import { migrate } from './schema'
 
 const LOGIN_WINDOW_MS = 60_000
 const LOGIN_MAX_FAILS = 5
+const KEEP_MS = 90 * 24 * 60 * 60 * 1000
+const PRUNE_EVERY_MS = 60 * 60 * 1000
+const KINDS = new Set<ReportKind>(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle'])
+const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6 }
+
+type Validated = { ok: true; report: ReportIn } | { ok: false; error: string }
+
+const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
+
+export function validateReport(body: unknown): Validated {
+  if (!body || typeof body !== 'object') return { ok: false, error: 'body must be a JSON object' }
+  const b = body as Record<string, unknown>
+  if (!isBotId(b.bot)) return { ok: false, error: 'unknown bot' }
+  if (typeof b.kind !== 'string' || !KINDS.has(b.kind as ReportKind)) return { ok: false, error: 'unknown kind' }
+  const r: ReportIn = { bot: b.bot, kind: b.kind as ReportKind }
+  for (const [k, max] of [['task', LIMITS.id], ['title', LIMITS.title], ['text', LIMITS.text], ['step', LIMITS.step], ['replyTo', LIMITS.id], ['result', LIMITS.result]] as const) {
+    if (b[k] === undefined) continue
+    if (!str(b[k], max)) return { ok: false, error: `${k} must be a string of at most ${max} characters` }
+    r[k] = b[k] as string
+  }
+  if (b.handoffTo !== undefined) {
+    if (!isBotId(b.handoffTo)) return { ok: false, error: 'handoffTo must be a bot id' }
+    r.handoffTo = b.handoffTo
+  }
+  if (b.question !== undefined) {
+    const q = b.question as Record<string, unknown> | null
+    const options = q?.options
+    if (!q || !str(q.id, LIMITS.id)) return { ok: false, error: 'question.id must be a string' }
+    if (options !== undefined && (!Array.isArray(options) || options.length > LIMITS.options || !options.every((o) => str(o, LIMITS.title))))
+      return { ok: false, error: 'question.options must be up to 6 short strings' }
+    r.question = options === undefined ? { id: q.id } : { id: q.id, options: options as string[] }
+  }
+  if (b.approveInGrok !== undefined) {
+    if (typeof b.approveInGrok !== 'boolean') return { ok: false, error: 'approveInGrok must be true or false' }
+    r.approveInGrok = b.approveInGrok
+  }
+  return { ok: true, report: r }
+}
+
+type Row = Record<string, SqlStorageValue>
+const opt = <T>(v: SqlStorageValue): T | undefined => (v === null || v === undefined ? undefined : (v as T))
+
+function toTask(r: Row): Task {
+  const t: Task = {
+    id: r.id as string, bot: r.bot as Task['bot'], title: r.title as string, status: r.status as Task['status'],
+    startedAt: r.started_at as number, updatedAt: r.updated_at as number,
+  }
+  if (opt(r.step)) t.step = r.step as string
+  if (opt(r.handoff_to)) t.handoffTo = r.handoff_to as Task['handoffTo']
+  if (opt(r.result) !== undefined) t.result = r.result as string
+  if (opt(r.question_json)) t.question = JSON.parse(r.question_json as string)
+  return t
+}
+
+function toBot(r: Row): BotState {
+  const b: BotState = { id: r.id as BotState['id'], status: r.status as BotState['status'], updatedAt: r.updated_at as number, arrived: r.arrived === 1 }
+  if (opt(r.task_id)) b.taskId = r.task_id as string
+  if (opt(r.last_text)) b.lastText = r.last_text as string
+  return b
+}
+
+function toMessage(r: Row): ChatMessage {
+  const m: ChatMessage = { id: r.id as string, bot: r.bot as ChatMessage['bot'], from: r.sender as ChatMessage['from'], text: r.text as string, at: r.at as number, state: r.state as ChatMessage['state'] }
+  if (opt(r.reply_to)) m.replyTo = r.reply_to as string
+  return m
+}
+
+function toFeed(r: Row): FeedItem {
+  const f: FeedItem = { id: r.id as number, at: r.at as number, bot: r.bot as FeedItem['bot'], kind: r.kind as FeedItem['kind'], text: r.text as string }
+  if (opt(r.handoff_to)) f.handoffTo = r.handoff_to as FeedItem['handoffTo']
+  return f
+}
 
 export class Office extends DurableObject<Env> {
+  private sql: SqlStorage
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    this.sql = ctx.storage.sql
+    ctx.blockConcurrencyWhile(async () => {
+      migrate(this.sql)
+      const now = Date.now()
+      for (const b of BOTS) this.sql.exec('INSERT OR IGNORE INTO bots (id, status, updated_at, arrived) VALUES (?, ?, ?, ?)', b.id, 'idle', now, b.id === 'lead' ? 1 : 0)
+    })
+  }
+
   async fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname
     if (path === '/login' && req.method === 'POST') return this.login(req)
+    if (path === '/report' && req.method === 'POST') return this.handleReport(req)
+    if (path === '/live') return this.live(req)
     return new Response(null, { status: 404 })
+  }
+
+  // ---------- reads ----------
+
+  card(): Card {
+    const card: Record<string, unknown> = {}
+    for (const r of this.sql.exec('SELECT key, value FROM card')) card[r.key as string] = JSON.parse(r.value as string)
+    return card as Card
+  }
+
+  private kv(key: string): string | undefined {
+    return this.sql.exec<{ value: string }>('SELECT value FROM kv WHERE key = ?', key).toArray()[0]?.value
+  }
+
+  private setKv(key: string, value: string): void {
+    this.sql.exec('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value)
+  }
+
+  snapshot(): Snapshot {
+    const card = this.card()
+    return {
+      version: OFFICE_VERSION,
+      bots: this.sql.exec('SELECT * FROM bots').toArray().map(toBot).sort((a, b) => BOTS.findIndex((x) => x.id === a.id) - BOTS.findIndex((x) => x.id === b.id)),
+      tasks: [
+        ...this.sql.exec("SELECT * FROM tasks WHERE status != 'done' ORDER BY updated_at DESC").toArray(),
+        ...this.sql.exec("SELECT * FROM tasks WHERE status = 'done' ORDER BY updated_at DESC LIMIT 100").toArray(),
+      ].map(toTask),
+      messages: this.sql.exec('SELECT * FROM (SELECT * FROM messages ORDER BY at DESC, rowid DESC LIMIT 300) ORDER BY at ASC').toArray().map(toMessage),
+      feed: this.sql.exec('SELECT * FROM (SELECT * FROM feed ORDER BY id DESC LIMIT 200) ORDER BY id ASC').toArray().map(toFeed),
+      card,
+      tier: tierFromRevenue(card.revenueUsd),
+      onboarding: (this.kv('onboarding') as Snapshot['onboarding']) ?? 'new',
+    }
+  }
+
+  private task(id: string): Task | undefined {
+    const r = this.sql.exec('SELECT * FROM tasks WHERE id = ?', id).toArray()[0]
+    return r ? toTask(r) : undefined
+  }
+
+  private bot(id: string): BotState {
+    return toBot(this.sql.exec('SELECT * FROM bots WHERE id = ?', id).toArray()[0])
+  }
+
+  // ---------- writes ----------
+
+  /** Apply one validated report. Returns the events to broadcast, or [] when it was a duplicate. */
+  ingest(r: ReportIn, now = Date.now()): LiveEvent[] {
+    const events: LiveEvent[] = []
+    const text = r.text ?? r.title ?? ''
+
+    if (r.kind === 'reply') {
+      const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: r.bot, from: r.bot, text, at: now, state: 'sent' }
+      if (r.replyTo) msg.replyTo = r.replyTo
+      this.sql.exec('INSERT INTO messages (id, bot, sender, text, at, reply_to, state) VALUES (?, ?, ?, ?, ?, ?, ?)', msg.id, msg.bot, msg.from, msg.text, msg.at, msg.replyTo ?? null, msg.state)
+      events.push({ type: 'message', message: msg })
+      if (r.replyTo) {
+        const answered = this.sql.exec("UPDATE messages SET state = 'answered' WHERE id = ? AND sender = 'member' RETURNING *", r.replyTo).toArray()[0]
+        if (answered) events.push({ type: 'message', message: toMessage(answered) })
+      }
+      this.sql.exec('UPDATE bots SET last_text = ?, updated_at = ? WHERE id = ?', text, now, r.bot)
+    } else if (r.kind === 'idle') {
+      this.sql.exec("UPDATE bots SET status = 'idle', updated_at = ? WHERE id = ?", now, r.bot)
+    } else {
+      const id = r.task ?? `t-${crypto.randomUUID()}`
+      const prev = this.task(id)
+      if (r.kind === 'done' && prev?.status === 'done' && prev.result === r.result) return []
+      const status: Task['status'] = r.kind === 'done' ? 'done' : r.kind === 'waiting' ? 'waiting' : r.kind === 'error' ? 'error' : 'active'
+      const question =
+        r.kind === 'waiting'
+          ? JSON.stringify({ id: r.question?.id ?? `q-${crypto.randomUUID()}`, text, ...(r.question?.options ? { options: r.question.options } : {}), ...(r.approveInGrok ? { approveInGrok: true } : {}) })
+          : null
+      const title = prev?.title ?? (r.title || r.text || 'Ажил')
+      this.sql.exec(
+        `INSERT INTO tasks (id, bot, title, status, step, started_at, updated_at, handoff_to, result, question_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET status = excluded.status, step = COALESCE(excluded.step, tasks.step), updated_at = excluded.updated_at,
+           handoff_to = COALESCE(excluded.handoff_to, tasks.handoff_to), result = COALESCE(excluded.result, tasks.result), question_json = excluded.question_json`,
+        id, r.bot, title, status, r.step ?? null, prev?.startedAt ?? now, now, r.handoffTo ?? null, r.result ?? null, question,
+      )
+      events.push({ type: 'task', task: this.task(id)! })
+      const botStatus = r.kind === 'done' ? 'idle' : r.kind === 'waiting' ? 'waiting' : r.kind === 'error' ? 'error' : 'working'
+      this.sql.exec('UPDATE bots SET status = ?, task_id = ?, last_text = ?, updated_at = ? WHERE id = ?', botStatus, r.kind === 'done' ? null : id, text || null, now, r.bot)
+    }
+
+    events.push({ type: 'bot', bot: this.bot(r.bot) })
+    const feed = this.sql.exec('INSERT INTO feed (at, bot, kind, text, handoff_to) VALUES (?, ?, ?, ?, ?) RETURNING *', now, r.bot, r.kind, text, r.handoffTo ?? null).toArray()[0]
+    events.push({ type: 'feed', item: toFeed(feed) })
+    this.prune(now)
+    return events
+  }
+
+  private prune(now: number): void {
+    if (now - Number(this.kv('pruned_at') ?? 0) < PRUNE_EVERY_MS) return
+    const cutoff = now - KEEP_MS
+    this.sql.exec('DELETE FROM feed WHERE at < ?', cutoff)
+    this.sql.exec("DELETE FROM tasks WHERE status = 'done' AND updated_at < ?", cutoff)
+    this.sql.exec('DELETE FROM messages WHERE at < ?', cutoff)
+    this.setKv('pruned_at', String(now))
+  }
+
+  broadcast(e: LiveEvent): void {
+    const data = JSON.stringify(e)
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(data)
+      } catch {
+        // socket already closing; the client reconnects and gets a fresh snapshot
+      }
+    }
+  }
+
+  // ---------- routes ----------
+
+  private async handleReport(req: Request): Promise<Response> {
+    let body: unknown
+    try {
+      body = await req.json()
+    } catch {
+      return Response.json({ error: 'body is not JSON' }, { status: 400 })
+    }
+    const v = validateReport(body)
+    if (!v.ok) return Response.json({ error: v.error }, { status: 400 })
+    for (const e of this.ingest(v.report)) this.broadcast(e)
+    return new Response(null, { status: 204 })
+  }
+
+  private live(req: Request): Response {
+    if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426 })
+    const [client, server] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(server)
+    server.send(JSON.stringify({ type: 'snapshot', snapshot: this.snapshot() } satisfies LiveEvent))
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async webSocketMessage(): Promise<void> {
+    // The browser only listens; nothing to handle.
+  }
+
+  async webSocketClose(): Promise<void> {
+    // compatibility_date >= 2026-04-07 auto-replies to close frames; calling close() with 1005 throws.
   }
 
   private async login(req: Request): Promise<Response> {
