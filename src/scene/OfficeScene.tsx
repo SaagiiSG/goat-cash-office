@@ -1,19 +1,16 @@
-import { OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
-import { useMemo } from 'react'
-import { botInfo } from '@shared/bots'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BOTS } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { displayStatus } from '@/state/derive'
-import { HelmetBot } from './bot/HelmetBot'
+import { CameraRig } from './CameraRig'
+import { Customer } from './Customer'
+import { BotActor, type Handoff } from './motion/BotActor'
 import type { Quality } from './bot/materials'
-import { DESKS } from './layout'
 import { RoomEnv } from './RoomEnv'
 import { Room } from './room/Room'
-
-/** Bots are chibi characters: a bit larger than the human-scale desks so their faces clear them. */
-export const BOT_SCALE = 1.3
 
 export type TimeOfDay = 'now' | 'day' | 'evening' | 'night'
 type Resolved = Exclude<TimeOfDay, 'now'>
@@ -33,16 +30,45 @@ export interface OfficeSceneProps {
   snapshot: Snapshot
   timeOfDay: TimeOfDay
   quality: Quality
+  focus?: BotId
+  filmMode: boolean
+  locked: boolean
+  reducedMotion: boolean
   onBotClick: (id: BotId) => void
 }
 
-export function OfficeScene({ snapshot, timeOfDay, quality, onBotClick }: OfficeSceneProps) {
+const HANDOFF_FRESH_MS = 60_000
+
+/** Handoffs that finished since the office opened (old ones are not replayed). */
+function useHandoffs(snapshot: Snapshot) {
+  const seen = useRef<Set<string> | null>(null)
+  const [active, setActive] = useState<Partial<Record<BotId, Handoff>>>({})
+  useEffect(() => {
+    const done = snapshot.tasks.filter((t) => t.status === 'done' && t.handoffTo)
+    if (!seen.current) {
+      seen.current = new Set(done.map((t) => t.id))
+      return
+    }
+    const fresh = done.filter((t) => !seen.current!.has(t.id) && Date.now() - t.updatedAt < HANDOFF_FRESH_MS)
+    if (!fresh.length) return
+    for (const t of fresh) seen.current.add(t.id)
+    setActive((a) => ({ ...a, ...Object.fromEntries(fresh.map((t) => [t.bot, { to: t.handoffTo!, key: t.id }])) }))
+  }, [snapshot.tasks])
+  const finish = useCallback((id: BotId) => setActive((a) => ({ ...a, [id]: undefined })), [])
+  return { active, finish }
+}
+
+export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, locked, reducedMotion, onBotClick }: OfficeSceneProps) {
   const time = resolveTime(timeOfDay)
   const L = LIGHT[time]
   const now = Date.now()
-  const bots = useMemo(() => snapshot.bots.filter((b) => b.arrived), [snapshot.bots])
+  const { active, finish } = useHandoffs(snapshot)
+  const seats = useMemo(() => {
+    const waiting = BOTS.map((b) => snapshot.bots.find((x) => x.id === b.id)!).filter((b) => b && displayStatus(b, now) === 'waiting')
+    return Object.fromEntries(waiting.map((b, i) => [b.id, i])) as Partial<Record<BotId, number>>
+  }, [snapshot.bots, now])
   return (
-    <Canvas shadows camera={{ position: [0, 12.5, 19.5], fov: 40, near: 0.5, far: 120 }} dpr={quality === 'high' ? [1, 2] : [1, 1.5]} gl={{ antialias: quality === 'low' }}>
+    <Canvas shadows camera={{ position: [0, 12.5, 19.5], fov: 40, near: 0.5, far: 140 }} dpr={quality === 'high' ? [1, 2] : [1, 1.5]} gl={{ antialias: quality === 'low' }}>
       <color attach="background" args={[L.bg]} />
       <RoomEnv intensity={L.env} />
       <hemisphereLight args={[L.hemiSky, L.hemiGround, L.hemiI]} />
@@ -50,27 +76,21 @@ export function OfficeScene({ snapshot, timeOfDay, quality, onBotClick }: Office
         <orthographicCamera attach="shadow-camera" args={[-16, 16, 12, -12, 1, 60]} />
       </directionalLight>
       <Room card={snapshot.card} tier={snapshot.tier} night={time === 'night'} />
-      {bots.map((b) => {
-        const desk = DESKS[b.id]
-        return (
-          <group key={b.id} scale={BOT_SCALE}>
-          <HelmetBot
-            status={displayStatus(b, now)}
-            prop={botInfo(b.id).prop}
-            quality={quality}
-            position={[desk.pos[0] / BOT_SCALE, 0, desk.pos[2] / BOT_SCALE]}
-            rotationY={desk.facing}
-            onClick={(e) => {
-              e.stopPropagation()
-              onBotClick(b.id)
-            }}
-            onPointerOver={() => (document.body.style.cursor = 'pointer')}
-            onPointerOut={() => (document.body.style.cursor = '')}
-          />
-          </group>
-        )
-      })}
-      <OrbitControls target={[0, 0.4, -0.6]} maxPolarAngle={1.25} minDistance={6} maxDistance={34} enablePan={false} />
+      {snapshot.bots.map((b) => (
+        <BotActor
+          key={b.id}
+          bot={b}
+          display={displayStatus(b, now)}
+          seatIndex={seats[b.id] ?? 0}
+          quality={quality}
+          reducedMotion={reducedMotion}
+          handoff={active[b.id]}
+          onHandoffDone={finish}
+          onClick={onBotClick}
+        />
+      ))}
+      {snapshot.card.customer && <Customer card={snapshot.card} reducedMotion={reducedMotion} />}
+      <CameraRig focus={focus} filmMode={filmMode} locked={locked} reducedMotion={reducedMotion} />
       {quality === 'high' ? (
         <EffectComposer>
           <Bloom mipmapBlur luminanceThreshold={1.6} intensity={0.35} />

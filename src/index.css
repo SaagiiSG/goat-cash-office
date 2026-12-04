@@ -131,3 +131,22 @@
     @apply font-sans;
     }
 }
+/* Hover tag over a bot in the 3D office */
+.bot-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgb(20 24 33 / 0.86);
+  color: #f4f6fa;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.bot-tag span {
+  color: #c9d1dc;
+  font-size: 11px;
+}

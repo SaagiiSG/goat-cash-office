@@ -1,28 +1,40 @@
-import { useState } from 'react'
-import type { BotStatus, Snapshot } from '@shared/protocol'
+import { useEffect, useState } from 'react'
+import type { BotId, Snapshot } from '@shared/protocol'
 import { OfficeScene, type TimeOfDay } from '@/scene/OfficeScene'
-import { emptySnapshot } from '@/state/reducer'
+import { useReducedMotion } from '@/lib/useReducedMotion'
+import { applyEvent, emptySnapshot } from '@/state/reducer'
+import { shiftEvent, simulateDay } from '@/state/simulate'
 
-// Dev-only: the office with every bot arrived. Open /?office&time=night&q=low
-const STATUS: BotStatus[] = ['working', 'idle', 'working', 'waiting', 'working', 'idle', 'error']
-
+// Dev-only: the office running the simulated day. Open /?office&time=night&q=low&focus=offer&film
 export function OfficePreview() {
   const params = new URLSearchParams(location.search)
-  const [snapshot] = useState<Snapshot>(() => {
+  const reducedMotion = useReducedMotion()
+  const [focus, setFocus] = useState<BotId | undefined>((params.get('focus') as BotId) ?? undefined)
+  const [snapshot, setSnapshot] = useState<Snapshot>(() => {
     const s = emptySnapshot()
     return {
       ...s,
-      bots: s.bots.map((b, i) => ({ ...b, arrived: true, status: STATUS[i], updatedAt: Date.now() })),
-      card: { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга' },
+      bots: s.bots.map((b) => ({ ...b, arrived: true, updatedAt: Date.now() })),
+      card: { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга', customer: '25-35 насны ээжүүд' },
     }
   })
+  useEffect(() => {
+    const t0 = Date.now()
+    const speed = Number(params.get('speed') ?? 1)
+    const timers = simulateDay(3).map((step) => window.setTimeout(() => setSnapshot((s) => applyEvent(s, shiftEvent(step.event, t0))), step.atMs / speed))
+    return () => timers.forEach((t) => window.clearTimeout(t))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <OfficeScene
         snapshot={snapshot}
         timeOfDay={(params.get('time') as TimeOfDay) ?? 'day'}
         quality={params.get('q') === 'low' ? 'low' : 'high'}
-        onBotClick={(id) => console.log('clicked', id)}
+        focus={focus}
+        filmMode={params.has('film')}
+        locked={false}
+        reducedMotion={reducedMotion}
+        onBotClick={(id) => setFocus((f) => (f === id ? undefined : id))}
       />
     </div>
   )
