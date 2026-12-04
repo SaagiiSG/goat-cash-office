@@ -13,7 +13,7 @@ export interface OfficeApi {
   retry(id: string): Promise<void>
   saveFacts(f: Partial<Card>): Promise<void>
   startOnboarding(): Promise<void>
-  login(password: string): Promise<boolean>
+  login(password: string): Promise<'ok' | 'wrong' | 'locked'>
   logout(): Promise<void>
   startSimulation(): void
   stopSimulation(): void
@@ -78,8 +78,9 @@ export function useOffice(): OfficeApi {
     if (res.ok) {
       setConnection('connecting')
       setAttempt((a) => a + 1)
+      return 'ok' as const
     }
-    return res.ok
+    return res.status === 429 ? ('locked' as const) : ('wrong' as const)
   }, [])
 
   const logout = useCallback(async () => {

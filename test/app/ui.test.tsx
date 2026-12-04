@@ -1,0 +1,123 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { BotState, ChatMessage, Snapshot, Task } from '@shared/protocol'
+import { parseMention } from '@/ui/mention'
+import { Composer } from '@/ui/Composer'
+import { NowPanel } from '@/ui/NowPanel'
+import { BotChat } from '@/ui/BotChat'
+import { OfficeUI } from '@/ui/OfficeUI'
+import { renderMarkdown } from '@/ui/markdown'
+import { emptySnapshot } from '@/state/reducer'
+import type { OfficeApi } from '@/state/useOffice'
+
+const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'offer', title: 'Bundle', status: 'active', startedAt: 0, updatedAt: 0, ...over })
+const withBots = (s: Snapshot, over: Partial<Record<BotState['id'], Partial<BotState>>>): Snapshot => ({
+  ...s,
+  bots: s.bots.map((b) => ({ ...b, arrived: true, ...(over[b.id] ?? {}) })),
+})
+const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
+  snapshot: emptySnapshot(),
+  connection: 'live',
+  simulated: false,
+  send: vi.fn(async () => {}),
+  retry: vi.fn(async () => {}),
+  saveFacts: vi.fn(async () => {}),
+  startOnboarding: vi.fn(async () => {}),
+  login: vi.fn(async () => 'ok' as const),
+  logout: vi.fn(async () => {}),
+  startSimulation: vi.fn(),
+  stopSimulation: vi.fn(),
+  ...over,
+})
+
+describe('parseMention', () => {
+  it('sends to the mentioned bot by id or Mongolian name, else to the team', () => {
+    expect(parseMention('@researcher hi')).toEqual({ bot: 'researcher', text: 'hi' })
+    expect(parseMention('@Судлаач өрсөлдөгчөө шалга')).toEqual({ bot: 'researcher', text: 'өрсөлдөгчөө шалга' })
+    expect(parseMention('hello')).toEqual({ bot: 'team', text: 'hello' })
+  })
+})
+
+describe('Composer', () => {
+  it('sends on Enter and adds a new line on Shift+Enter', async () => {
+    const onSend = vi.fn()
+    render(<Composer placeholder="Багтаа бичих" onSend={onSend} />)
+    const box = screen.getByPlaceholderText('Багтаа бичих')
+    await userEvent.type(box, 'мөр 1{Shift>}{Enter}{/Shift}мөр 2')
+    expect((box as HTMLTextAreaElement).value).toBe('мөр 1\nмөр 2')
+    expect(onSend).not.toHaveBeenCalled()
+    await userEvent.type(box, '{Enter}')
+    expect(onSend).toHaveBeenCalledWith('team', 'мөр 1\nмөр 2')
+  })
+})
+
+describe('NowPanel', () => {
+  const waiting = (q: Task['question']) => withBots({ ...emptySnapshot(), tasks: [task({ status: 'waiting', question: q })] }, { offer: { status: 'waiting' } })
+
+  it('shows one button per answer option and sends the chosen one to the asking bot', async () => {
+    const onAnswer = vi.fn()
+    render(<NowPanel snapshot={waiting({ id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] })} now={0} onAnswer={onAnswer} onOpenBot={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'B' }))
+    expect(onAnswer).toHaveBeenCalledWith('offer', 'B', 'q-1')
+  })
+
+  it('points Grok approval cards to Grok instead of showing answer buttons', () => {
+    render(<NowPanel snapshot={waiting({ id: 'q-2', text: 'Зар эхлүүлэх үү?', approveInGrok: true })} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
+    expect(screen.getByText(/Grok апп дээр зөвшөөрнө үү/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'A' })).toBeNull()
+  })
+
+  it('clamps long Mongolian titles and lets unbroken words wrap', () => {
+    const long = 'Монгол '.repeat(45) + 'а'.repeat(40)
+    render(<NowPanel snapshot={withBots({ ...emptySnapshot(), tasks: [task({ title: long })] }, { offer: { status: 'working' } })} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
+    const title = screen.getByText(long)
+    expect(title.className).toContain('line-clamp-2')
+    expect(title.className).toContain('[overflow-wrap:anywhere]')
+  })
+})
+
+describe('BotChat', () => {
+  it('offers a resend on a failed message', async () => {
+    const failed: ChatMessage = { id: 'm-1', bot: 'creative', from: 'member', text: 'hook бич', at: 1, state: 'failed' }
+    const onRetry = vi.fn()
+    render(<BotChat snapshot={{ ...emptySnapshot(), messages: [failed] }} bot="creative" now={0} onSend={() => {}} onRetry={onRetry} onBack={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Дахин илгээх' }))
+    expect(onRetry).toHaveBeenCalledWith('m-1')
+  })
+})
+
+describe('renderMarkdown', () => {
+  it('renders headings and lists without injecting HTML', () => {
+    const { container } = render(<div>{renderMarkdown('## Гарчиг\n\n- нэг\n- <b>хоёр</b>\n\n**тод** үг')}</div>)
+    expect(container.querySelector('h3')?.textContent).toBe('Гарчиг')
+    expect(container.querySelectorAll('li')).toHaveLength(2)
+    expect(container.querySelector('b')).toBeNull()
+    expect(container.textContent).toContain('<b>хоёр</b>')
+    expect(container.querySelector('strong')?.textContent).toBe('тод')
+  })
+})
+
+describe('OfficeUI', () => {
+  it('keeps panels and the message box working when WebGL is unavailable', () => {
+    render(<OfficeUI api={fakeApi({ snapshot: withBots(emptySnapshot(), {}) })} />)
+    expect(screen.getByText(/3D оффисыг харуулж чадсангүй/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Дууссан' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Одоо' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Багтаа бичих/)).toBeInTheDocument()
+  })
+
+  it('shows how many bots wait in the tab title', () => {
+    render(<OfficeUI api={fakeApi({ snapshot: withBots(emptySnapshot(), { offer: { status: 'waiting' }, media: { status: 'waiting' } }) })} />)
+    expect(document.title).toBe('(2) GOAT оффис')
+  })
+
+  it('asks for the password when logged out and logs in with it', async () => {
+    const login = vi.fn(async () => 'ok' as const)
+    render(<OfficeUI api={fakeApi({ connection: 'login', snapshot: null, login })} />)
+    const form = screen.getByRole('form', { name: 'Нэвтрэх' })
+    await userEvent.type(within(form).getByLabelText('Нууц үг'), 'secret')
+    await userEvent.click(within(form).getByRole('button', { name: 'Нэвтрэх' }))
+    expect(login).toHaveBeenCalledWith('secret')
+  })
+})
