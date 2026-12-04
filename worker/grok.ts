@@ -1,0 +1,21 @@
+import type { BotId } from '@shared/protocol'
+import type { Env } from './env'
+
+export type LeadPayload =
+  | { type: 'chat'; messageId: string; to: BotId | 'team'; text: string; replyTo?: string; officeUrl: string }
+  | { type: 'onboarding'; officeUrl: string }
+
+// Grok's 200 means "the routine run started", not "the bot answered"; the answer comes back as a report.
+export async function sendToLead(env: Env, payload: LeadPayload, timeoutMs = 10_000): Promise<{ ok: true } | { ok: false; reason: string }> {
+  try {
+    const res = await fetch(env.GROK_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.GROK_WEBHOOK_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    return res.ok ? { ok: true } : { ok: false, reason: `Grok answered ${res.status}` }
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : 'network error' }
+  }
+}

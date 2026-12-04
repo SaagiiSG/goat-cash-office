@@ -1,0 +1,108 @@
+import { env, exports } from 'cloudflare:workers'
+import { runInDurableObject } from 'cloudflare:test'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ChatMessage } from '@shared/protocol'
+import { signSession } from '../../worker/auth'
+import type { Office } from '../../worker/office'
+import '../../worker/index'
+
+const stub = () => env.OFFICE.get(env.OFFICE.idFromName('office'))
+const member = async () => `office_session=${await signSession('test-session-secret', Date.now())}`
+const call = async (path: string, method: string, body: unknown, as: 'member' | 'bot' = 'member') =>
+  exports.default.fetch(`https://office.test/api${path}`, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      ...(as === 'member' ? { cookie: await member() } : { authorization: 'Bearer test-bot-key' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+const grokCalls = () => {
+  const spy = vi.spyOn(globalThis, 'fetch')
+  return spy
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('chat to the Lead webhook', () => {
+  it('sends exactly one POST with the bearer key and the message', async () => {
+    const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
+    const res = await call('/chat', 'POST', { bot: 'researcher', text: 'Өрсөлдөгчөө шалга' })
+    expect(res.status).toBe(200)
+    const msg = (await res.json()) as ChatMessage
+    expect(msg).toMatchObject({ bot: 'researcher', from: 'member', state: 'sent', text: 'Өрсөлдөгчөө шалга' })
+    expect(spy).toHaveBeenCalledTimes(1)
+    const [url, init] = spy.mock.calls[0]
+    expect(String(url)).toBe('https://grok.test/hook')
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-grok-key')
+    expect(JSON.parse(String(init?.body))).toMatchObject({ type: 'chat', to: 'researcher', messageId: msg.id, officeUrl: 'https://office.test' })
+  })
+
+  it('marks the message failed when Grok answers 500', async () => {
+    grokCalls().mockResolvedValue(new Response(null, { status: 500 }))
+    const msg = (await (await call('/chat', 'POST', { bot: 'team', text: 'Сайн уу' })).json()) as ChatMessage
+    expect(msg.state).toBe('failed')
+  })
+
+  it('marks the message failed when Grok never answers', async () => {
+    await runInDurableObject(stub(), (o: Office) => {
+      o.leadTimeoutMs = 50
+    })
+    grokCalls().mockImplementation((_u, init) => new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('timeout')))))
+    const msg = (await (await call('/chat', 'POST', { bot: 'offer', text: 'Үнэ?' })).json()) as ChatMessage
+    expect(msg.state).toBe('failed')
+  })
+
+  it('re-sends a failed message and flips it to sent', async () => {
+    grokCalls().mockResolvedValueOnce(new Response(null, { status: 500 })).mockResolvedValueOnce(new Response(null, { status: 200 }))
+    const failed = (await (await call('/chat', 'POST', { bot: 'coach', text: 'Туслаач' })).json()) as ChatMessage
+    expect(failed.state).toBe('failed')
+    const retried = (await (await call('/chat/retry', 'POST', { id: failed.id })).json()) as ChatMessage
+    expect(retried).toMatchObject({ id: failed.id, state: 'sent' })
+  })
+
+  it('rejects chat text over 2,000 characters', async () => {
+    expect((await call('/chat', 'POST', { bot: 'lead', text: 'а'.repeat(2001) })).status).toBe(400)
+  })
+
+  it('rejects chat to someone who is not a bot or the team', async () => {
+    expect((await call('/chat', 'POST', { bot: 'customer', text: 'hi' })).status).toBe(400)
+  })
+})
+
+describe('business card and onboarding', () => {
+  it('sends the onboarding request to the Lead and moves to asking', async () => {
+    const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
+    expect((await call('/onboarding/start', 'POST', {})).status).toBe(200)
+    expect(JSON.parse(String(spy.mock.calls[0][1]?.body))).toEqual({ type: 'onboarding', officeUrl: 'https://office.test' })
+    expect((await runInDurableObject(stub(), (o: Office) => o.snapshot())).onboarding).toBe('asking')
+  })
+
+  it('records facts from the Lead with source lead and brings in the Researcher', async () => {
+    expect((await call('/card', 'PUT', { facts: { sell: 'Арьсан цүнх', channel: 'FB/IG', country: 'Монгол' } }, 'bot')).status).toBe(200)
+    const { snapshot, source } = await runInDurableObject(stub(), (o: Office) => ({
+      snapshot: o.snapshot(),
+      source: o.ctx.storage.sql.exec("SELECT source FROM card WHERE key = 'sell'").one().source,
+    }))
+    expect(source).toBe('lead')
+    expect(snapshot.bots.find((b) => b.id === 'researcher')?.arrived).toBe(true)
+  })
+
+  it('sets tier T2 from 10,000 USD revenue', async () => {
+    const res = await call('/card', 'PUT', { facts: { revenueUsd: 10_000 } })
+    expect(await res.json()).toMatchObject({ tier: 'T2' })
+    expect(await (await call('/card', 'GET', undefined)).json()).toMatchObject({ card: { revenueUsd: 10_000 }, tier: 'T2' })
+  })
+
+  it('rejects a revenue that is not a number', async () => {
+    expect((await call('/card', 'PUT', { facts: { revenueUsd: 'many' } })).status).toBe(400)
+  })
+
+  it('finishes onboarding when every step is filled', async () => {
+    await call('/card', 'PUT', { facts: { adSpendUsd: 500, problem: 'Зар үнэтэй', goal: 'Сард 20 захиалга', customer: '25-35 насны ээжүүд' } })
+    const s = await runInDurableObject(stub(), (o: Office) => o.snapshot())
+    expect(s.onboarding).toBe('done')
+    expect(s.bots.every((b) => b.arrived)).toBe(true)
+  })
+})

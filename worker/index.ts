@@ -48,6 +48,7 @@ export default {
 
     const forward = new Request(new URL(path.slice('/api'.length) + url.search, 'https://office'), req)
     forward.headers.set('x-actor', actor)
+    forward.headers.set('x-origin', url.origin)
     return office.fetch(forward)
   },
 } satisfies ExportedHandler<Env>

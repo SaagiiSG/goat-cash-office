@@ -1,10 +1,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { BOTS, isBotId } from '@shared/bots'
+import { arrivedBots } from '@shared/onboarding'
 import type { BotState, Card, ChatMessage, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
 import { tierFromRevenue } from '@shared/tier'
 import { OFFICE_VERSION } from '@shared/version'
 import { safeEqual, signSession } from './auth'
 import type { Env } from './env'
+import { sendToLead } from './grok'
 import { migrate } from './schema'
 
 const LOGIN_WINDOW_MS = 60_000
@@ -12,7 +14,9 @@ const LOGIN_MAX_FAILS = 5
 const KEEP_MS = 90 * 24 * 60 * 60 * 1000
 const PRUNE_EVERY_MS = 60 * 60 * 1000
 const KINDS = new Set<ReportKind>(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle'])
-const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6 }
+const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6, fact: 500 }
+const TEXT_FACTS = ['sell', 'channel', 'country', 'problem', 'goal', 'customer'] as const
+const NUMBER_FACTS = ['revenueUsd', 'adSpendUsd'] as const
 
 type Validated = { ok: true; report: ReportIn } | { ok: false; error: string }
 
@@ -84,6 +88,7 @@ function toFeed(r: Row): FeedItem {
 
 export class Office extends DurableObject<Env> {
   private sql: SqlStorage
+  leadTimeoutMs = 10_000
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -100,6 +105,11 @@ export class Office extends DurableObject<Env> {
     if (path === '/login' && req.method === 'POST') return this.login(req)
     if (path === '/report' && req.method === 'POST') return this.handleReport(req)
     if (path === '/live') return this.live(req)
+    if (path === '/card' && req.method === 'GET') return Response.json({ card: this.card(), tier: tierFromRevenue(this.card().revenueUsd) })
+    if (path === '/card' && req.method === 'PUT') return this.putCard(req)
+    if (path === '/chat' && req.method === 'POST') return this.chat(req)
+    if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)
+    if (path === '/onboarding/start' && req.method === 'POST') return this.startOnboarding(req)
     return new Response(null, { status: 404 })
   }
 
@@ -241,6 +251,87 @@ export class Office extends DurableObject<Env> {
 
   async webSocketClose(): Promise<void> {
     // compatibility_date >= 2026-04-07 auto-replies to close frames; calling close() with 1005 throws.
+  }
+
+  // ---------- business card + onboarding ----------
+
+  private async putCard(req: Request): Promise<Response> {
+    const body = (await req.json().catch(() => null)) as { facts?: Record<string, unknown> } | null
+    const facts = body?.facts
+    if (!facts || typeof facts !== 'object') return Response.json({ error: 'facts must be an object' }, { status: 400 })
+    const clean: [string, string | number | null][] = []
+    for (const [k, v] of Object.entries(facts)) {
+      if ((TEXT_FACTS as readonly string[]).includes(k)) {
+        if (typeof v !== 'string' || v.length > LIMITS.fact) return Response.json({ error: `${k} must be text up to ${LIMITS.fact} characters` }, { status: 400 })
+        clean.push([k, v.trim() || null])
+      } else if ((NUMBER_FACTS as readonly string[]).includes(k)) {
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return Response.json({ error: `${k} must be a number 0 or more` }, { status: 400 })
+        clean.push([k, v])
+      } else return Response.json({ error: `unknown fact ${k}` }, { status: 400 })
+    }
+    const source = req.headers.get('x-actor') === 'bot' ? 'lead' : 'member'
+    for (const [k, v] of clean) {
+      if (v === null) this.sql.exec('DELETE FROM card WHERE key = ?', k)
+      else this.sql.exec('INSERT INTO card (key, value, source) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, source = excluded.source', k, JSON.stringify(v), source)
+    }
+    const card = this.card()
+    const tier = tierFromRevenue(card.revenueUsd)
+    this.broadcast({ type: 'card', card, tier })
+    for (const bot of this.syncArrivals()) this.broadcast({ type: 'bot', bot })
+    if (this.kv('onboarding') !== 'done' && arrivedBots(card).length === BOTS.length) {
+      this.setKv('onboarding', 'done')
+      this.broadcast({ type: 'onboarding', state: 'done' })
+    }
+    return Response.json({ card, tier })
+  }
+
+  private syncArrivals(): BotState[] {
+    const arrived = new Set(arrivedBots(this.card()))
+    const changed: BotState[] = []
+    for (const b of BOTS) {
+      const want = arrived.has(b.id) ? 1 : 0
+      if (this.sql.exec('UPDATE bots SET arrived = ? WHERE id = ? AND arrived != ? RETURNING id', want, b.id, want).toArray().length) changed.push(this.bot(b.id))
+    }
+    return changed
+  }
+
+  private async startOnboarding(req: Request): Promise<Response> {
+    if (this.kv('onboarding') !== 'done') {
+      this.setKv('onboarding', 'asking')
+      this.broadcast({ type: 'onboarding', state: 'asking' })
+    }
+    const sent = await sendToLead(this.env, { type: 'onboarding', officeUrl: req.headers.get('x-origin') ?? '' }, this.leadTimeoutMs)
+    return Response.json({ sent: sent.ok })
+  }
+
+  // ---------- chat ----------
+
+  private async chat(req: Request): Promise<Response> {
+    const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+    if (!b || !(isBotId(b.bot) || b.bot === 'team')) return Response.json({ error: 'bot must be a bot id or team' }, { status: 400 })
+    if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > LIMITS.text) return Response.json({ error: `text must be 1 to ${LIMITS.text} characters` }, { status: 400 })
+    if (b.replyTo !== undefined && !str(b.replyTo, LIMITS.id)) return Response.json({ error: 'replyTo must be a short string' }, { status: 400 })
+    const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: b.bot as ChatMessage['bot'], from: 'member', text: b.text.trim(), at: Date.now(), state: 'sent' }
+    if (b.replyTo) msg.replyTo = b.replyTo as string
+    this.sql.exec('INSERT INTO messages (id, bot, sender, text, at, reply_to, state) VALUES (?, ?, ?, ?, ?, ?, ?)', msg.id, msg.bot, msg.from, msg.text, msg.at, msg.replyTo ?? null, msg.state)
+    return Response.json(await this.deliver(msg, req.headers.get('x-origin') ?? ''))
+  }
+
+  private async retry(req: Request): Promise<Response> {
+    const b = (await req.json().catch(() => null)) as { id?: unknown } | null
+    const row = typeof b?.id === 'string' ? this.sql.exec("SELECT * FROM messages WHERE id = ? AND sender = 'member'", b.id).toArray()[0] : undefined
+    if (!row) return Response.json({ error: 'no such message' }, { status: 404 })
+    const msg = toMessage(row)
+    if (msg.state !== 'failed') return Response.json({ error: 'message was not failed' }, { status: 409 })
+    return Response.json(await this.deliver(msg, req.headers.get('x-origin') ?? ''))
+  }
+
+  private async deliver(msg: ChatMessage, officeUrl: string): Promise<ChatMessage> {
+    const sent = await sendToLead(this.env, { type: 'chat', messageId: msg.id, to: msg.bot, text: msg.text, ...(msg.replyTo ? { replyTo: msg.replyTo } : {}), officeUrl }, this.leadTimeoutMs)
+    const out: ChatMessage = { ...msg, state: sent.ok ? 'sent' : 'failed' }
+    this.sql.exec('UPDATE messages SET state = ? WHERE id = ?', out.state, out.id)
+    this.broadcast({ type: 'message', message: out })
+    return out
   }
 
   private async login(req: Request): Promise<Response> {
