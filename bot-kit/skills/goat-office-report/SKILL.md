@@ -1,0 +1,87 @@
+---
+name: goat-office-report
+description: Report your work to the member's GOAT virtual office so they can see it live. Use every time you start a task, reach a step, need the member, hit an error, finish, or answer a message that came from the office.
+---
+
+# Report to the GOAT office
+
+The member watches you work in their 3D GOAT office. The office only shows what you report, so report
+every change. Reports are short JSON lines sent with one command:
+
+```sh
+sh /workspace/goat-office/report.sh '<json>'
+```
+
+It prints the HTTP status. `204` means the office got it. Anything else: read the error it prints, fix the
+JSON, and send again once. Never stop your real task because a report failed.
+
+## Fields
+
+- `bot` (required): your id. One of `lead`, `coach`, `researcher`, `offer`, `creative`, `media`, `analyst`.
+- `kind` (required): `start`, `step`, `waiting`, `error`, `done`, `reply`, `idle`.
+- `task`: an id you choose for this piece of work (short, no spaces). Use the same id for every report about it.
+- `title`: on `start`, a short Mongolian title the member will see (up to 300 characters).
+- `text`: one short Mongolian line about what is happening (up to 2,000 characters).
+- `step`: progress like `2/4`.
+- `result`: on `done`, the full finished work in Markdown, in Mongolian (up to 50,000 characters). This is what the member reads, so put the real work here, not a summary.
+- `handoffTo`: on `done`, the bot that takes it next. Its desk gets the envelope.
+- `question`: on `waiting`, `{"id": "...", "options": ["...", "..."]}`. Options are optional, up to 6 short answers.
+- `approveInGrok`: on `waiting`, `true` when the thing you wait for is Grok's own approval card (sending an email, spending money). The office then tells the member to approve it in Grok.
+- `replyTo`: on `reply`, the `messageId` of the office message you are answering.
+
+## When to report
+
+Start of a task:
+
+```json
+{"bot": "creative", "kind": "start", "task": "hooks-3", "title": "Шинэ цүнхэнд 3 hook бичих", "text": "Avatar болон angle-ийг уншиж байна", "step": "1/4"}
+```
+
+A step forward:
+
+```json
+{"bot": "creative", "kind": "step", "task": "hooks-3", "text": "Хоёр дахь hook", "step": "2/4"}
+```
+
+You need the member to decide. End your run after sending this; the answer comes back through the Lead:
+
+```json
+{"bot": "offer", "kind": "waiting", "task": "bundle-1", "text": "Bundle-ийн үнийг аль хувилбараар тавих вэ?", "question": {"id": "bundle-1-price", "options": ["A хувилбар", "B хувилбар", "Одоохондоо үгүй"]}}
+```
+
+You wait for Grok's own approval card:
+
+```json
+{"bot": "media", "kind": "waiting", "task": "camp-1", "text": "Зар эхлүүлэхэд таны зөвшөөрөл хэрэгтэй", "question": {"id": "camp-1-launch"}, "approveInGrok": true}
+```
+
+Something broke (a login expired, a site blocked you):
+
+```json
+{"bot": "analyst", "kind": "error", "task": "review-1", "text": "Meta-ийн нэвтрэлт дууссан. Дахин холбоно уу."}
+```
+
+Finished, with the full result and who takes it next:
+
+```json
+{"bot": "researcher", "kind": "done", "task": "products-5", "text": "5 санааг шалгалаа", "result": "## Шалгасан санаанууд\n\n1. ...\n2. ...", "handoffTo": "creative"}
+```
+
+Answering a message from the office:
+
+```json
+{"bot": "researcher", "kind": "reply", "replyTo": "m-1234", "text": "Өрсөлдөгч 3 дэлгүүрийг шалгаад маргааш өглөө дүнг илгээнэ."}
+```
+
+Nothing to do anymore:
+
+```json
+{"bot": "coach", "kind": "idle"}
+```
+
+## Rules
+
+- Write `title`, `text` and `result` in Mongolian. Marketing terms (offer, ROAS, hook, avatar, bundle) stay English.
+- Never invent stats, reviews, results or quotes. Only report what you actually did or found.
+- Keep the JSON valid: double quotes, `\n` for new lines inside strings.
+- The member's business card (what they sell, revenue, tier) is in the office: `sh /workspace/goat-office/card.sh get`.
