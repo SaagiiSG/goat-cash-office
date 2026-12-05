@@ -26,12 +26,15 @@ export function BotChat({ snapshot, bot, now, onSend, onRetry, onBack }: BotChat
   const info = botInfo(bot)
   const state = snapshot.bots.find((b) => b.id === bot)
   const d = state ? displayStatus(state, now) : 'idle'
+  const mine = (m: ChatMessage) => m.bot === bot || m.from === bot || (bot === 'lead' && m.bot === 'team')
+  // A teammate may answer for this bot (the Lead often does); the answer belongs where the member asked.
+  const asked = new Set(snapshot.messages.filter((m) => m.from === 'member' && mine(m)).map((m) => m.id))
   const entries: Entry[] = [
-    ...snapshot.messages.filter((m) => m.bot === bot || m.from === bot || (bot === 'lead' && m.bot === 'team')).map((msg) => ({ kind: 'msg' as const, at: msg.at, msg })),
+    ...snapshot.messages.filter((m) => mine(m) || (m.replyTo !== undefined && asked.has(m.replyTo))).map((msg) => ({ kind: 'msg' as const, at: msg.at, msg })),
     ...snapshot.feed.filter((f) => f.bot === bot && f.kind !== 'reply' && f.text).map((item) => ({ kind: 'step' as const, at: item.at, item })),
   ].sort((a, b) => a.at - b.at)
   const lastMember = [...entries].reverse().find((e) => e.kind === 'msg' && e.msg.from === 'member')
-  const awaiting = lastMember?.kind === 'msg' && lastMember.msg.state === 'sent' && !entries.some((e) => e.kind === 'msg' && e.msg.from === bot && e.at > lastMember.at)
+  const awaiting = lastMember?.kind === 'msg' && lastMember.msg.state === 'sent' && !entries.some((e) => e.kind === 'msg' && e.msg.from !== 'member' && e.at > lastMember.at)
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Block body on purpose: Chrome's scrollIntoView returns a Promise, and React would call a returned value as cleanup.
@@ -64,6 +67,7 @@ export function BotChat({ snapshot, bot, now, onSend, onRetry, onBack }: BotChat
               </div>
             ) : (
               <div key={e.msg.id} className={cn('flex flex-col', e.msg.from === 'member' ? 'items-end' : 'items-start')}>
+                {e.msg.from !== 'member' && e.msg.from !== bot && <span className="mb-0.5 px-1 text-xs text-muted-foreground">{botInfo(e.msg.from).nameMn}</span>}
                 <div
                   className={cn(
                     'max-w-[88%] rounded-2xl px-3 py-2 text-[15px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]',

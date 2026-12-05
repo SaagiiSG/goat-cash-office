@@ -101,6 +101,14 @@ describe('BotChat', () => {
     }
   })
 
+  it('shows a teammate answering for this bot in this chat, labelled with who answered', () => {
+    const asked: ChatMessage = { id: 'm-yoo', bot: 'analyst', from: 'member', text: 'yoo', at: 1, state: 'answered' }
+    const answer: ChatMessage = { id: 'm-lead', bot: 'lead', from: 'lead', text: 'Шинжээчид зориулсан зурвас ирлээ', at: 2, state: 'sent', replyTo: 'm-yoo' }
+    render(<BotChat snapshot={{ ...emptySnapshot(), messages: [asked, answer] }} bot="analyst" now={0} onSend={() => {}} onRetry={() => {}} onBack={() => {}} />)
+    expect(screen.getByText('Шинжээчид зориулсан зурвас ирлээ')).toBeInTheDocument()
+    expect(screen.getByText('Удирдагч')).toBeInTheDocument()
+  })
+
   it("shows team messages and the Lead's answer in the Lead's chat", () => {
     const asked: ChatMessage = { id: 'm-team', bot: 'team', from: 'member', text: 'hello from the office', at: 1, state: 'answered' }
     const answer: ChatMessage = { id: 'm-ans', bot: 'lead', from: 'lead', text: 'Сайн байна уу!', at: 2, state: 'sent', replyTo: 'm-team' }
