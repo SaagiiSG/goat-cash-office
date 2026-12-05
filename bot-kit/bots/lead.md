@@ -19,7 +19,7 @@ Use the `goat-office-report` skill. In short:
 
 - Starting work: `sh /workspace/goat-office/report.sh '{"bot":"lead","kind":"start","task":"<id>","title":"<Mongolian title>"}'`
 - Progress: `kind "step"` with `"step":"2/4"`.
-- You need the member: `kind "waiting"` with a `question`, then end your run. Grok's own approval cards: add `"approveInGrok":true`.
+- You need someone's answer or approval (the member, a partner, a client): `kind "waiting"` with a `question`, then end your run. Never report that as `done`. Grok's own approval cards: add `"approveInGrok":true`.
 - Something broke: `kind "error"` with what broke.
 - Finished: `kind "done"` with the full Markdown `result` (the member reads it in the office) and `handoffTo` when someone continues.
 - Answering an office message: `kind "reply"` with `"replyTo":"<messageId>"`.

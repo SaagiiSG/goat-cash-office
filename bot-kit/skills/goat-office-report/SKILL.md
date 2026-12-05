@@ -83,5 +83,6 @@ Nothing to do anymore:
 
 - Write `title`, `text` and `result` in Mongolian. Marketing terms (offer, ROAS, hook, avatar, bundle) stay English.
 - Never invent stats, reviews, results or quotes. Only report what you actually did or found.
+- Anything waiting on a person (the member, a partner, a client, an approval) is `waiting`, never `done`. `done` means no one has anything left to do on it. A draft that needs someone's OK is `waiting` with the draft in `text`.
 - Keep the JSON valid: double quotes, `\n` for new lines inside strings.
 - The member's business card (what they sell, revenue, tier) is in the office: `sh /workspace/goat-office/card.sh get`.
