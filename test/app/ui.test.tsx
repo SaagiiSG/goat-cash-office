@@ -86,6 +86,21 @@ describe('BotChat', () => {
     expect(onRetry).toHaveBeenCalledWith('m-1')
   })
 
+  it('keeps working when a new message arrives in a browser whose scrollIntoView returns a Promise', () => {
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof original
+    try {
+      const first: ChatMessage = { id: 'm-a', bot: 'lead', from: 'member', text: 'нэг', at: 1, state: 'sent' }
+      const second: ChatMessage = { id: 'm-b', bot: 'lead', from: 'lead', text: 'хоёр', at: 2, state: 'sent' }
+      const props = { bot: 'lead' as const, now: 0, onSend: () => {}, onRetry: () => {}, onBack: () => {} }
+      const { rerender } = render(<BotChat snapshot={{ ...emptySnapshot(), messages: [first] }} {...props} />)
+      rerender(<BotChat snapshot={{ ...emptySnapshot(), messages: [first, second] }} {...props} />)
+      expect(screen.getByText('хоёр')).toBeInTheDocument()
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   it("shows team messages and the Lead's answer in the Lead's chat", () => {
     const asked: ChatMessage = { id: 'm-team', bot: 'team', from: 'member', text: 'hello from the office', at: 1, state: 'answered' }
     const answer: ChatMessage = { id: 'm-ans', bot: 'lead', from: 'lead', text: 'Сайн байна уу!', at: 2, state: 'sent', replyTo: 'm-team' }

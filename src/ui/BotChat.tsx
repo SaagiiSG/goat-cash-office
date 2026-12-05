@@ -33,7 +33,10 @@ export function BotChat({ snapshot, bot, now, onSend, onRetry, onBack }: BotChat
   const lastMember = [...entries].reverse().find((e) => e.kind === 'msg' && e.msg.from === 'member')
   const awaiting = lastMember?.kind === 'msg' && lastMember.msg.state === 'sent' && !entries.some((e) => e.kind === 'msg' && e.msg.from === bot && e.at > lastMember.at)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView?.({ block: 'end' }), [entries.length])
+  useEffect(() => {
+    // Block body on purpose: Chrome's scrollIntoView returns a Promise, and React would call a returned value as cleanup.
+    end.current?.scrollIntoView?.({ block: 'end' })
+  }, [entries.length])
 
   return (
     <section aria-label={info.nameMn} className="flex min-h-0 flex-1 flex-col">
