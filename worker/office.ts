@@ -18,6 +18,27 @@ const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, opti
 const TEXT_FACTS = ['sell', 'channel', 'country', 'problem', 'goal', 'customer'] as const
 const NUMBER_FACTS = ['revenueUsd', 'adSpendUsd'] as const
 
+// Grok's own rules (its deep-link builder): a bare bot id, the bot's share link, or a grokbot:// link with id.
+const GROK_ID = /^[A-Za-z0-9_-]{1,128}$/
+function grokIdFrom(link: unknown): string | null {
+  if (typeof link !== 'string' || link.length > 500) return null
+  const s = link.trim()
+  if (GROK_ID.test(s)) return s
+  let u: URL
+  try {
+    u = new URL(s)
+  } catch {
+    return null
+  }
+  let id: string | null | undefined = null
+  if (u.protocol === 'grokbot:') id = u.searchParams.get('id')
+  else if (u.protocol === 'https:' && (u.hostname === 'x.ai' || u.hostname === 'www.x.ai')) {
+    const [a, b, c] = u.pathname.split('/').filter(Boolean)
+    if (a === 'bot' && b === 'agent') id = c
+  }
+  return id && GROK_ID.test(id) ? id : null
+}
+
 type Validated = { ok: true; report: ReportIn } | { ok: false; error: string }
 
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
@@ -112,6 +133,7 @@ export class Office extends DurableObject<Env> {
     if (path === '/onboarding/start' && req.method === 'POST') return this.startOnboarding(req)
     if (path === '/hooks' && req.method === 'GET') return Response.json({ wired: BOTS.filter((b) => this.hook(b.id)).map((b) => b.id) })
     if (path === '/hooks' && req.method === 'PUT') return this.putHook(req)
+    if (path === '/grok-links' && req.method === 'PUT') return this.putGrokLink(req)
     return new Response(null, { status: 404 })
   }
 
@@ -135,7 +157,7 @@ export class Office extends DurableObject<Env> {
     const card = this.card()
     return {
       version: OFFICE_VERSION,
-      bots: this.sql.exec('SELECT * FROM bots').toArray().map(toBot).sort((a, b) => BOTS.findIndex((x) => x.id === a.id) - BOTS.findIndex((x) => x.id === b.id)),
+      bots: this.sql.exec('SELECT * FROM bots').toArray().map((r) => this.withGrok(toBot(r))).sort((a, b) => BOTS.findIndex((x) => x.id === a.id) - BOTS.findIndex((x) => x.id === b.id)),
       tasks: [
         ...this.sql.exec("SELECT * FROM tasks WHERE status != 'done' ORDER BY updated_at DESC").toArray(),
         ...this.sql.exec("SELECT * FROM tasks WHERE status = 'done' ORDER BY updated_at DESC LIMIT 100").toArray(),
@@ -154,7 +176,12 @@ export class Office extends DurableObject<Env> {
   }
 
   private bot(id: string): BotState {
-    return toBot(this.sql.exec('SELECT * FROM bots WHERE id = ?', id).toArray()[0])
+    return this.withGrok(toBot(this.sql.exec('SELECT * FROM bots WHERE id = ?', id).toArray()[0]))
+  }
+
+  private withGrok(b: BotState): BotState {
+    const grokId = this.kv(`grok:${b.id}`)
+    return grokId ? { ...b, grokId } : b
   }
 
   // ---------- writes ----------
@@ -346,6 +373,18 @@ export class Office extends DurableObject<Env> {
     if (!str(b.key, 300) || !b.key) return Response.json({ error: 'key must be 1 to 300 characters' }, { status: 400 })
     this.setKv(`hook:${b.bot}`, JSON.stringify({ url: b.url, key: b.key } satisfies Hook))
     return Response.json({ wired: BOTS.filter((x) => this.hook(x.id)).map((x) => x.id) })
+  }
+
+  // ---------- each bot's Grok id, for the "approve in Grok" link ----------
+
+  private async putGrokLink(req: Request): Promise<Response> {
+    const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+    if (!b || !isBotId(b.bot)) return Response.json({ error: 'bot must be a bot id' }, { status: 400 })
+    const id = grokIdFrom(b.link)
+    if (!id) return Response.json({ error: "link must be the bot's Grok link (Share, then Copy link) or its id" }, { status: 400 })
+    this.setKv(`grok:${b.bot}`, id)
+    this.broadcast({ type: 'bot', bot: this.bot(b.bot) })
+    return Response.json({ linked: BOTS.filter((x) => this.kv(`grok:${x.id}`)).map((x) => x.id) })
   }
 
   private async deliver(msg: ChatMessage, officeUrl: string): Promise<ChatMessage> {

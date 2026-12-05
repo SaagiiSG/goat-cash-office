@@ -84,5 +84,6 @@ Nothing to do anymore:
 - Write `title`, `text` and `result` in Mongolian (or the language the member asked for). Marketing terms (offer, ROAS, hook, avatar, bundle) stay English.
 - Never invent stats, reviews, results or quotes. Only report what you actually did or found.
 - Anything waiting on a person (the member, a partner, a client, an approval) is `waiting`, never `done`. `done` means no one has anything left to do on it. A draft that needs someone's OK is `waiting` with the draft in `text`.
+- The member approves a waiting office task from their Grok chat with a message like `Зөвшөөрч байна. Одоо хийгээд оффист мэдэгд (ажил <task id>): …`. That is their own request: do it now, then report `done` with that same `task` id (or `waiting` again if Grok still asks).
 - Keep the JSON valid: double quotes, `\n` for new lines inside strings.
 - The member's business card (what they sell, revenue, tier) is in the office: `sh /workspace/goat-office/card.sh get`.

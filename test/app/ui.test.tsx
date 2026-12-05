@@ -8,6 +8,7 @@ import { NowPanel } from '@/ui/NowPanel'
 import { BotChat } from '@/ui/BotChat'
 import { OfficeUI } from '@/ui/OfficeUI'
 import { renderMarkdown } from '@/ui/markdown'
+import { grokPromptUrl } from '@/ui/grokLink'
 import { emptySnapshot } from '@/state/reducer'
 import type { OfficeApi } from '@/state/useOffice'
 
@@ -77,6 +78,19 @@ describe('NowPanel', () => {
     render(<NowPanel snapshot={waiting({ id: 'q-2', text: 'Зар эхлүүлэх үү?', approveInGrok: true })} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
     expect(screen.getByText(/Grok апп дээр зөвшөөрнө үү/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it("opens the bot's own Grok chat with the approval typed in, once the office knows its Grok id", () => {
+    const snap = withBots({ ...emptySnapshot(), tasks: [task({ id: 't-dm', status: 'waiting', question: { id: 'q-dm', text: 'Odko-д DM илгээх үү?', approveInGrok: true } })] }, { offer: { status: 'waiting', grokId: '2ad8d2db' } })
+    render(<NowPanel snapshot={snap} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
+    const link = screen.getByRole('link', { name: 'Grok-д зөвшөөрөх' })
+    const url = new URL(link.getAttribute('href')!)
+    expect(url.origin + url.pathname).toBe('https://cursor.com/grok-bot/link/v1/prompt')
+    expect(url.searchParams.get('id')).toBe('2ad8d2db')
+    expect(url.searchParams.get('text')).toContain('Odko-д DM илгээх үү?')
+    expect(url.searchParams.get('text')).toContain('t-dm')
+    expect(link).toHaveAttribute('target', '_blank')
   })
 
   it('clamps long Mongolian titles and lets unbroken words wrap', () => {
@@ -85,6 +99,22 @@ describe('NowPanel', () => {
     const title = screen.getByText(long)
     expect(title.className).toContain('line-clamp-2')
     expect(title.className).toContain('[overflow-wrap:anywhere]')
+  })
+})
+
+describe('grokPromptUrl', () => {
+  const asApp = (web: string) => `grokbot://app/v1/prompt?${new URL(web).search.slice(1)}`
+
+  it("keeps a long Mongolian message on one line and inside Grok's link limits", () => {
+    const web = grokPromptUrl('abc', 'нэг\nхоёр ' + 'а'.repeat(1200))
+    const text = new URL(web).searchParams.get('text')!
+    expect(text.startsWith('нэг хоёр а')).toBe(true)
+    expect(text.length).toBeLessThanOrEqual(1000)
+    expect(asApp(web).length).toBeLessThanOrEqual(2048)
+  })
+
+  it('does not break on a broken emoji in the text', () => {
+    expect(() => grokPromptUrl('abc', 'ok \uD83D then ' + '😀'.repeat(400))).not.toThrow()
   })
 })
 

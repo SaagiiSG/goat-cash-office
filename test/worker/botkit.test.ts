@@ -5,6 +5,9 @@ import { validateReport } from '../../worker/office'
 const bots = import.meta.glob('../../bot-kit/bots/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const reportSkill = Object.values(import.meta.glob('../../bot-kit/skills/goat-office-report/SKILL.md', { query: '?raw', import: 'default', eager: true }))[0] as string
 
+const setupSkill = Object.values(import.meta.glob('../../bot-kit/skills/goat-office-setup/SKILL.md', { query: '?raw', import: 'default', eager: true }))[0] as string
+const scripts = Object.keys(import.meta.glob('../../bot-kit/skills/goat-office-report/*.sh')).map((p) => p.split('/').pop()!)
+
 const jsonBlocks = (md: string) => [...md.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1])
 
 describe('bot kit', () => {
@@ -18,6 +21,12 @@ describe('bot kit', () => {
 
   it('gives every teammate except the Lead its own office inbox', () => {
     for (const b of BOTS.filter((x) => x.id !== 'lead')) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).toContain('bot-inbox-routine.md')
+  })
+
+  it('copies every office script into the shared workspace, on install and on update', () => {
+    const copies = setupSkill.split('\n').filter((l) => l.startsWith('cp ') && l.includes('goat-office-report/'))
+    expect(copies).toHaveLength(2)
+    for (const line of copies) for (const s of scripts) expect(line, s).toContain(`goat-office-report/${s}`)
   })
 
   it('only shows example reports the office accepts', () => {

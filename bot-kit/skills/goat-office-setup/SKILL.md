@@ -90,7 +90,7 @@ Every bot reports through these files in the shared `/workspace`:
 ```sh
 cd /workspace/goat-office
 printf 'OFFICE_URL=%s\nBOT_KEY=%s\n' "$OFFICE_URL" "$BOT_KEY" > env && chmod 600 env
-cp app/bot-kit/skills/goat-office-report/report.sh app/bot-kit/skills/goat-office-report/card.sh app/bot-kit/skills/goat-office-report/hook.sh .
+cp app/bot-kit/skills/goat-office-report/report.sh app/bot-kit/skills/goat-office-report/card.sh app/bot-kit/skills/goat-office-report/hook.sh app/bot-kit/skills/goat-office-report/grok-link.sh .
 curl -sS "$OFFICE_URL/api/version"; echo
 sh report.sh '{"bot":"lead","kind":"done","task":"setup","title":"Оффис холбогдлоо","result":"Баг оффистой холбогдлоо. Одоо бизнесийн тань тухай хэдэн асуулт асууна."}'
 ```
@@ -108,6 +108,16 @@ chat, one bot at a time:
 > when it printed 200. Never show the webhook key in chat.
 
 Check with `curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/hooks"`: all six ids should be listed.
+
+## 6b. Save every bot's Grok link
+
+When Grok needs the member's approval, the office shows an "approve in Grok" button that opens that bot's Grok chat
+with the approval typed in. It needs each bot's Grok link. Ask the member (in Mongolian):
+
+> Bot бүрийн нэр дээр дараад **Share → Copy link** хийж, долоон холбоосыг bot-ын нэртэй нь надад хуулж өгнө үү.
+
+For each one run `sh /workspace/goat-office/grok-link.sh <bot id> '<link>'`; it must print `200`. One Grok bot that
+does two jobs gets the same link under both ids.
 
 ## 7. Hand over
 
@@ -129,7 +139,7 @@ If the newest tag is newer: ask for a Cloudflare token again (step 1, items 1–
 ```sh
 cd /workspace/goat-office/app && git checkout --quiet "$(git tag --sort=-v:refname | head -1)"
 npm ci && npm run deploy
-cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report/card.sh bot-kit/skills/goat-office-report/hook.sh /workspace/goat-office/
+cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report/card.sh bot-kit/skills/goat-office-report/hook.sh bot-kit/skills/goat-office-report/grok-link.sh /workspace/goat-office/
 ```
 
 and tell the member the new version number. Without git, download the tarball as in step 2 into a fresh `app`.

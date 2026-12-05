@@ -47,6 +47,8 @@ export interface BotState {
   lastText?: string
   updatedAt: number
   arrived: boolean
+  /** The bot's id in Grok, for the "open in Grok" link. */
+  grokId?: string
 }
 
 export interface Card {

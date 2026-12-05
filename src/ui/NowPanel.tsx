@@ -1,8 +1,8 @@
-import { AlertTriangle, ArrowUp, Info } from 'lucide-react'
+import { AlertTriangle, ArrowUp, ExternalLink, Info } from 'lucide-react'
 import { useState } from 'react'
 import { BOTS, botInfo } from '@shared/bots'
 import type { BotId, Snapshot, Task } from '@shared/protocol'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -10,6 +10,7 @@ import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
 import { displayStatus } from '@/state/derive'
 import { BotAvatar } from './BotAvatar'
+import { grokPromptUrl } from './grokLink'
 
 export interface NowPanelProps {
   snapshot: Snapshot
@@ -20,7 +21,7 @@ export interface NowPanelProps {
   showTeam?: boolean
 }
 
-function WaitingCard({ task, onAnswer, onOpenBot }: { task: Task; onAnswer: NowPanelProps['onAnswer']; onOpenBot: NowPanelProps['onOpenBot'] }) {
+function WaitingCard({ task, grokId, onAnswer, onOpenBot }: { task: Task; grokId?: string; onAnswer: NowPanelProps['onAnswer']; onOpenBot: NowPanelProps['onOpenBot'] }) {
   const [reply, setReply] = useState('')
   const [answered, setAnswered] = useState<string | null>(null)
   const q = task.question!
@@ -40,7 +41,15 @@ function WaitingCard({ task, onAnswer, onOpenBot }: { task: Task; onAnswer: NowP
         <span className="text-sm font-semibold">{info.nameMn}</span>
       </button>
       <p className="mt-2 text-[15px] leading-snug [overflow-wrap:anywhere]">{q.text}</p>
-      {q.approveInGrok ? (
+      {q.approveInGrok && grokId ? (
+        <div className="mt-2.5">
+          <a href={grokPromptUrl(grokId, mn.now.grokApproval(q.text, task.id))} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ size: 'sm' }), 'rounded-full')}>
+            <ExternalLink aria-hidden />
+            {mn.now.openInGrok}
+          </a>
+          <p className="mt-1.5 text-xs text-muted-foreground">{mn.now.openInGrokHint}</p>
+        </div>
+      ) : q.approveInGrok ? (
         <p className="mt-2.5 flex items-start gap-2 text-sm text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           {mn.now.approveInGrok}
@@ -135,7 +144,7 @@ export function NowPanel({ snapshot, now, onAnswer, onOpenBot, showTeam = true }
               </h3>
               <ul className="space-y-2">
                 {waiting.map((t) => (
-                  <WaitingCard key={t.id} task={t} onAnswer={onAnswer} onOpenBot={onOpenBot} />
+                  <WaitingCard key={t.id} task={t} grokId={snapshot.bots.find((b) => b.id === t.bot)?.grokId} onAnswer={onAnswer} onOpenBot={onOpenBot} />
                 ))}
               </ul>
             </>

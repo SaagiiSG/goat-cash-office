@@ -23,6 +23,10 @@ export const mn = {
     answerPlaceholder: 'Хариугаа бичих…',
     send: 'Илгээх',
     approveInGrok: 'Энэ алхмыг Grok апп дээр зөвшөөрнө үү.',
+    openInGrok: 'Grok-д зөвшөөрөх',
+    openInGrokHint: 'Grok нээгдэж, зөвшөөрөл бичигдсэн байна. Шалгаад Enter дарна уу.',
+    // Typed into the bot's Grok chat. Sending it closes the open approval card, so the action can't run twice.
+    grokApproval: (question: string, task: string) => `Зөвшөөрч байна. Одоо хийгээд оффист мэдэгд (ажил ${task}): ${question}`,
     fix: 'Засах',
     team: 'Баг',
   },

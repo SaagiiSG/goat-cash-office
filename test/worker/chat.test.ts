@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChatMessage } from '@shared/protocol'
+import type { ChatMessage, LiveEvent } from '@shared/protocol'
 import { signSession } from '../../worker/auth'
 import type { Office } from '../../worker/office'
 import '../../worker/index'
@@ -107,6 +107,58 @@ describe('a bot with its own inbox webhook', () => {
 
   it('refuses a registration with no key or cookie', async () => {
     const res = await exports.default.fetch('https://office.test/api/hooks', { method: 'PUT', body: JSON.stringify({ bot: 'coach', url: 'https://x.test', key: 'k' }) })
+    expect(res.status).toBe(401)
+  })
+})
+
+describe("a bot's Grok link", () => {
+  const grokId = async (bot: string) => (await runInDurableObject(stub(), (o: Office) => o.snapshot())).bots.find((b) => b.id === bot)?.grokId
+
+  it("stores the id from the bot's Grok share link and shows it on the bot", async () => {
+    const res = await call('/grok-links', 'PUT', { bot: 'offer', link: 'https://x.ai/bot/agent/2ad8d2db-0f1e' }, 'bot')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ linked: ['offer'] })
+    expect(await grokId('offer')).toBe('2ad8d2db-0f1e')
+  })
+
+  it('takes a bare id or a grokbot:// link, from the member too', async () => {
+    await call('/grok-links', 'PUT', { bot: 'lead', link: ' a3305028-2a09 ' })
+    await call('/grok-links', 'PUT', { bot: 'coach', link: 'grokbot://app/v1/prompt?id=c01d69c1&text=hi' })
+    expect(await grokId('lead')).toBe('a3305028-2a09')
+    expect(await grokId('coach')).toBe('c01d69c1')
+  })
+
+  it('keeps the Grok id on the bot when it reports, so the open office does not lose it', async () => {
+    await call('/grok-links', 'PUT', { bot: 'media', link: 'e0c02d92' }, 'bot')
+    const res = await stub().fetch('https://office/live', { headers: { upgrade: 'websocket' } })
+    const ws = res.webSocket!
+    ws.accept()
+    const got: LiveEvent[] = []
+    ws.addEventListener('message', (e) => {
+      got.push(JSON.parse(e.data as string))
+    })
+    await exports.default.fetch('https://office.test/api/report', {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-bot-key', 'content-type': 'application/json' },
+      body: JSON.stringify({ bot: 'media', kind: 'start', task: 't-grok', title: 'Зар' }),
+    })
+    const end = Date.now() + 2000
+    while (!got.some((e) => e.type === 'bot') && Date.now() < end) await new Promise((r) => setTimeout(r, 10))
+    expect(got.find((e) => e.type === 'bot')).toMatchObject({ bot: { id: 'media', grokId: 'e0c02d92' } })
+    ws.close()
+  })
+
+  it.each([
+    ['an unknown bot', { bot: 'mom', link: 'abc' }],
+    ['a link from another site', { bot: 'coach', link: 'https://evil.test/bot/agent/abc' }],
+    ['an id with spaces', { bot: 'coach', link: 'not an id' }],
+    ['no link', { bot: 'coach' }],
+  ])('refuses %s', async (_name, body) => {
+    expect((await call('/grok-links', 'PUT', body, 'bot')).status).toBe(400)
+  })
+
+  it('refuses a link with no key or cookie', async () => {
+    const res = await exports.default.fetch('https://office.test/api/grok-links', { method: 'PUT', body: JSON.stringify({ bot: 'coach', link: 'abc' }) })
     expect(res.status).toBe(401)
   })
 })
