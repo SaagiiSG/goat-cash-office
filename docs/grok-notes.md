@@ -19,3 +19,15 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   `card.sh` from GitHub, send `start` then `done`). Both reports reached the office in the same second.
 - Bug found and fixed: a `done` with only a `result` left the feed line and the hover card blank. Now a bare `done` or
   `step` falls back to the task title.
+
+## 4 Dec 2026: chat from the office through the Lead's webhook
+
+- Grok's routine webhook is a Cursor automation URL (`https://api2.cursor.sh/automations/webhook/<id>`) with a
+  `crsr_...` key. The Lead first only "saved the rules"; it took an explicit ask ("create a routine with a webhook
+  trigger and send me the URL and key") to get a real webhook. The lesson must say that ask word for word.
+- Office → webhook → Lead → `report.sh reply` → office: **10 s** for a team message, **7 s** for a message to the Lead.
+  The webhook answered 2xx, so messages showed as "sent", then "answered" when the reply arrived.
+- Bug found and fixed: a bottom-box message goes to `team`, which no chat showed, and the reply sat in the Lead's
+  chat unopened. Team messages now live in the Lead's chat, and sending opens it.
+- Grok sidebar folders only organize the list; they are not group chats. The Lead hands messages to each bot directly,
+  so the kit now says "one sidebar folder (GOAT-CASH-TEAM)", not "a group".
