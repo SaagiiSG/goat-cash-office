@@ -31,3 +31,15 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   chat unopened. Team messages now live in the Lead's chat, and sending opens it.
 - Grok sidebar folders only organize the list; they are not group chats. The Lead hands messages to each bot directly,
   so the kit now says "one sidebar folder (GOAT-CASH-TEAM)", not "a group".
+
+## 4 Dec 2026: black screen after sending, and all 7 bots connect
+
+- Saagii: "everytime I send a message the screen goes black". Reproduced on the dev server with headless Chrome:
+  `TypeError: destroy is not a function` in BotChat, the whole app unmounted. Cause: the chat's scroll effect was a
+  one-line arrow returning `scrollIntoView()`, and current Chrome returns a Promise from it; React called that as the
+  effect cleanup on the next message. jsdom has no scrollIntoView, so tests never saw it. Fixed (aaa6d7b) with a test
+  that stubs scrollIntoView to return a Promise.
+- Coach, Researcher, Media buyer, Analyst, Offer and Creative all reported within a minute of each other (02:11 UTC),
+  reusing the Lead's `/workspace/goat-office/env`. `/workspace` is shared across his bots, as expected.
+- Offer and Creative reported existing work that is waiting on Odko's approval as `done` ("…зөвшөөрөл хүлээж байна").
+  The bot instructions need a sharper rule: anything waiting on a person is `waiting`, never `done`.
