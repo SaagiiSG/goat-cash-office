@@ -72,3 +72,13 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   YOUTHinc D-Tech Youth), and it said where Mongolian numbers weren't found. Sources not verified by us.
 - The bots in Grok still run the old instructions: the Lead didn't use the new "Удирдагч хариулж байна:" prefix and the
   Researcher answered an English question in Mongolian. Bots copy instructions once; kit changes don't reach live bots.
+
+## 4 Dec 2026: answering a waiting question from the office
+
+- Creative asked (waiting, with options). Saagii pressed "Одоохондоо үгүй" in the office. The answer went to Creative's
+  own inbox with the question id; Creative replied in **18 s** ("parked as a draft, nothing published, nothing sent to
+  Odko") and asked a new question with options. Acceptance check passes.
+- Bug found and fixed: the one press arrived twice (0.9 s apart) and Creative ran and replied twice. The answer card
+  now locks after the first answer until the bot asks something new.
+- Offer, asked to "send it for me" to Odko, said it can't message Odko from an office run (draft only) and asked
+  for approval in the Grok chat. Bots stay inside what they're allowed to do.
