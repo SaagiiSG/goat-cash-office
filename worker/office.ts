@@ -160,7 +160,7 @@ export class Office extends DurableObject<Env> {
   /** Apply one validated report. Returns the events to broadcast, or [] when it was a duplicate. */
   ingest(r: ReportIn, now = Date.now()): LiveEvent[] {
     const events: LiveEvent[] = []
-    const text = r.text ?? r.title ?? ''
+    let text = r.text ?? r.title ?? ''
 
     if (r.kind === 'reply') {
       const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: r.bot, from: r.bot, text, at: now, state: 'sent' }
@@ -184,6 +184,7 @@ export class Office extends DurableObject<Env> {
           ? JSON.stringify({ id: r.question?.id ?? `q-${crypto.randomUUID()}`, text, ...(r.question?.options ? { options: r.question.options } : {}), ...(r.approveInGrok ? { approveInGrok: true } : {}) })
           : null
       const title = prev?.title ?? (r.title || r.text || 'Ажил')
+      if (!text) text = title // a bare done/step still reads as its task in the feed and hover card
       this.sql.exec(
         `INSERT INTO tasks (id, bot, title, status, step, started_at, updated_at, handoff_to, result, question_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET status = excluded.status, step = COALESCE(excluded.step, tasks.step), updated_at = excluded.updated_at,

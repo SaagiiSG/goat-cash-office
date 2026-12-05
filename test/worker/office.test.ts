@@ -45,6 +45,14 @@ describe('reports', () => {
     expect(s.bots.find((b) => b.id === 'researcher')?.status).toBe('idle')
   })
 
+  it('labels a done with no text by its task title in the feed and on the bot', async () => {
+    await report({ bot: 'lead', kind: 'start', task: 't-label', title: 'Удирдагч оффист холбогдлоо' })
+    await report({ bot: 'lead', kind: 'done', task: 't-label', result: 'ok' })
+    const s = await snapshot()
+    expect(s.feed.at(-1)).toMatchObject({ bot: 'lead', kind: 'done', text: 'Удирдагч оффист холбогдлоо' })
+    expect(s.bots.find((b) => b.id === 'lead')?.lastText).toBe('Удирдагч оффист холбогдлоо')
+  })
+
   it('creates the task when done arrives without a start', async () => {
     await report({ bot: 'offer', kind: 'done', task: 't-2', text: 'Bundle бэлэн', result: 'A, B, C' })
     const task = (await snapshot()).tasks.find((t) => t.id === 't-2')
