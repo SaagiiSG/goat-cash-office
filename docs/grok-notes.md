@@ -110,3 +110,22 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   WhatsApp messages to Shefa K via the computerUse subagent tool"), but they apply only when the member says "send" in
   the chat, not to routines, office messages or other bots. Phone approval: unknown. So outbound actions from office
   runs always need approval in Grok. The lesson says so. In-office approval is a Drop 2 item.
+
+## 5 Dec 2026: 1-hour spike on approving from the office (Saagii chose it)
+
+- The Grok gateway is reachable from outside with the member's own Cursor login: `EnsureSandBox` (api2.cursor.sh)
+  returns `gatewayUrl`, `gatewayToken` and a newer `gatewayPortToken`; gateway calls need the header
+  `x-anyrun-port-token: <gatewayPortToken>` (name found in the Grok Bot 1.7.0 app). grok-bot-cli 0.12.5 doesn't send
+  it, which is why every `gbot` call from the Mac returned "404 The request could not be routed". With the header:
+  `listAgents` and `getAgentTranscriptTail` → 200.
+- His GOAT team in Grok is 5 bots: GOAT Pro (Lead), Goat Coach, Goat Researcher, Goat Offer & Creative, Goat Media
+  Buyer & Analyst.
+- No real approval card existed in any of the 5 bots' last 200 log entries. Cards are `send-message` entries of type
+  `auto-review-approval` / `local-tool-permission`, answered with `resolveAutoReviewApproval` /
+  `resolveLocalToolPermission`. Not exercised.
+- Blocker 1: an office (webhook) request to open Calculator was refused by the Lead: "Requests that arrive through the
+  office can't start actions on your Mac." Webhook runs are treated as outside input, so they never create cards.
+- Blocker 2: posting into the Lead's main chat through the gateway (`sendPrompt`) → 409 "This Bot runs on the server,
+  and this version of the app can't message it" (also with client version 1.7.0). Server-run bots use a newer channel.
+- Stopped at the time box. In-office approval needs Grok support (an approvals API or trusted-webhook runs), or the
+  office doing outbound actions itself through official APIs.
