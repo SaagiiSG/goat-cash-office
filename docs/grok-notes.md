@@ -95,3 +95,14 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   member talking to you, exactly as if they typed it in your Grok chat… same approval rules", the same request from
   the office prepared the Instagram DM and reported `waiting` with `approveInGrok:true` (Grok's own approval card).
   The kit's routines carry that line since 47bcc4e.
+
+## 4 Dec 2026: approving Grok cards from the office (tried, parked)
+
+- gbot's approvals API (`gbot approvals list/respond`) needs `CURSOR_ACCESS_TOKEN` or `GROK_BOT_GATEWAY_URL` +
+  `GROK_BOT_GATEWAY_TOKEN`. On the bot's cloud computer `grok-bot-cli@0.12.5` installed and `bots list` read the local
+  agent files (45 bots), but `doctor` showed no gateway auth, no app session, no account credentials, and `approvals
+  list` failed asking for those tokens. The bot refused to look for a token (it would bypass the approval check).
+- Putting the member's Cursor access token on the bot computer would let any bot or office-triggered run approve its
+  own actions and expose a whole-account key. Not shipped. Options left: a Grok "always allow" for chosen actions (if
+  it exists), approving from the Grok phone app, or in-office approval in Drop 2 if Grok offers an approvals-only token.
+- Found on the way: Saagii's Offer and Creative are one Grok bot, "Goat Offer & Creative", reporting under both ids.
