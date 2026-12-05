@@ -63,8 +63,10 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   bot's webhook, team messages and unwired bots go to the Lead.
 - Saagii pasted the Researcher's setup message into the office's Researcher chat (so it went to the Lead's routine).
   A reply then came back reported as `researcher`: "routine created with a webhook, registered (200)", and
-  `/api/hooks` listed `researcher`. Whether the Lead relayed it or the Researcher was reached some other way: ASK
-  SAAGII to check the Researcher's routines in Grok.
+  `/api/hooks` listed `researcher`. Saagii confirmed the routine exists on the Researcher in Grok, and the
+  reply carried the office messageId, so the Lead's routine did relay this one. The Lead relays inconsistently (it said
+  "no direct channel" for a plain question), so per-bot inboxes stay the design; the lesson has members paste the
+  setup message into each bot's own Grok chat.
 - The next office message to the Researcher was answered as the Researcher in **28 s**, with research and named
   sources (Project Tomorrow 2025 US survey, News.mn on MIT AI lessons in Mongolian schools, the ХУРДАН youth club,
   YOUTHinc D-Tech Youth), and it said where Mongolian numbers weren't found. Sources not verified by us.
