@@ -196,6 +196,8 @@ export class Office extends DurableObject<Env> {
       this.sql.exec('UPDATE bots SET status = ?, task_id = ?, last_text = ?, updated_at = ? WHERE id = ?', botStatus, r.kind === 'done' ? null : id, text || null, now, r.bot)
     }
 
+    // A bot that reports is working, so it belongs at its desk even before onboarding brings it in.
+    this.sql.exec('UPDATE bots SET arrived = 1 WHERE id = ? AND arrived = 0', r.bot)
     events.push({ type: 'bot', bot: this.bot(r.bot) })
     const feed = this.sql.exec('INSERT INTO feed (at, bot, kind, text, handoff_to) VALUES (?, ?, ?, ?, ?) RETURNING *', now, r.bot, r.kind, text, r.handoffTo ?? null).toArray()[0]
     events.push({ type: 'feed', item: toFeed(feed) })
@@ -289,9 +291,10 @@ export class Office extends DurableObject<Env> {
   private syncArrivals(): BotState[] {
     const arrived = new Set(arrivedBots(this.card()))
     const changed: BotState[] = []
+    // Arrival only goes one way: a bot already inside (from the card or from reporting) never walks back out.
     for (const b of BOTS) {
-      const want = arrived.has(b.id) ? 1 : 0
-      if (this.sql.exec('UPDATE bots SET arrived = ? WHERE id = ? AND arrived != ? RETURNING id', want, b.id, want).toArray().length) changed.push(this.bot(b.id))
+      if (!arrived.has(b.id)) continue
+      if (this.sql.exec('UPDATE bots SET arrived = 1 WHERE id = ? AND arrived = 0 RETURNING id', b.id).toArray().length) changed.push(this.bot(b.id))
     }
     return changed
   }

@@ -15,6 +15,8 @@ export const MIGRATIONS: string[][] = [
     `CREATE INDEX IF NOT EXISTS tasks_updated ON tasks (updated_at)`,
     `CREATE INDEX IF NOT EXISTS messages_at ON messages (at)`,
   ],
+  // v2: bots that reported before reporting brought them in (4 Dec live run) walk in now.
+  [`UPDATE bots SET arrived = 1 WHERE arrived = 0 AND id IN (SELECT DISTINCT bot FROM feed)`],
 ]
 
 export function migrate(sql: SqlStorage): void {

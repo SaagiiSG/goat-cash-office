@@ -3,6 +3,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
 import type { LiveEvent, ReportIn, Snapshot } from '@shared/protocol'
 import { validateReport, type Office } from '../../worker/office'
+import { migrate } from '../../worker/schema'
 import '../../worker/index'
 
 const stub = () => env.OFFICE.get(env.OFFICE.idFromName('office'))
@@ -51,6 +52,20 @@ describe('reports', () => {
     const s = await snapshot()
     expect(s.feed.at(-1)).toMatchObject({ bot: 'lead', kind: 'done', text: 'Удирдагч оффист холбогдлоо' })
     expect(s.bots.find((b) => b.id === 'lead')?.lastText).toBe('Удирдагч оффист холбогдлоо')
+  })
+
+  it('brings a bot into the office when it reports, and a card update does not send it back out', async () => {
+    expect((await snapshot()).bots.find((b) => b.id === 'analyst')?.arrived).toBe(false)
+    await report({ bot: 'analyst', kind: 'start', task: 't-arrive', title: 'ROAS шалгах' })
+    expect((await snapshot()).bots.find((b) => b.id === 'analyst')?.arrived).toBe(true)
+    await exports.default.fetch('https://office.test/api/card', {
+      method: 'PUT',
+      headers: { authorization: 'Bearer test-bot-key', 'content-type': 'application/json' },
+      body: JSON.stringify({ facts: { sell: 'Арьсан цүнх' } }),
+    })
+    const s = await snapshot()
+    expect(s.bots.find((b) => b.id === 'analyst')?.arrived).toBe(true)
+    expect(s.onboarding).not.toBe('done')
   })
 
   it('creates the task when done arrives without a start', async () => {
@@ -123,5 +138,21 @@ describe('snapshot caps', () => {
     })
     expect(s.feed).toHaveLength(200)
     expect(s.feed.at(-1)?.text).toBe('алхам 999')
+  })
+})
+
+describe('upgrading an office from version 1', () => {
+  it('brings in every bot that already reported before the upgrade', async () => {
+    const arrived = await runInDurableObject(stub(), (o: Office) => {
+      const sql = o.ctx.storage.sql
+      sql.exec('UPDATE bots SET arrived = 0 WHERE id IN (?, ?)', 'media', 'coach')
+      sql.exec('DELETE FROM feed WHERE bot = ?', 'coach')
+      sql.exec("INSERT INTO feed (at, bot, kind, text) VALUES (1, 'media', 'done', 'x')")
+      sql.exec('UPDATE schema_version SET v = 1')
+      migrate(sql)
+      return Object.fromEntries(sql.exec<{ id: string; arrived: number }>('SELECT id, arrived FROM bots').toArray().map((r) => [r.id, r.arrived]))
+    })
+    expect(arrived.media).toBe(1)
+    expect(arrived.coach).toBe(0)
   })
 })
