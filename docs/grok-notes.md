@@ -54,3 +54,19 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
 - The Lead answered in **11 s** and filled 6 of 8 card facts from its Grok memory (sell, channel, country, revenue
   $7,221 → T1, ad spend, goal), leaving problem and customer for the office to ask. Acceptance check passes (on
   Saagii's own office rather than a fresh test deploy).
+
+## 4 Dec 2026: the Lead can't hand off from its routine; per-bot inboxes work
+
+- An office message to the Researcher, sent through the Lead's routine, came back from the Lead: "Researcher-тэй
+  холбогдох шууд суваг одоо байхгүй тул би товч хариулъя" (no direct channel to the Researcher). Spec §8 fallback
+  built (aa89d73): each bot registers its own webhook with `hook.sh` (`PUT /api/hooks`); chat goes to the addressed
+  bot's webhook, team messages and unwired bots go to the Lead.
+- Saagii pasted the Researcher's setup message into the office's Researcher chat (so it went to the Lead's routine).
+  A reply then came back reported as `researcher`: "routine created with a webhook, registered (200)", and
+  `/api/hooks` listed `researcher`. Whether the Lead relayed it or the Researcher was reached some other way: ASK
+  SAAGII to check the Researcher's routines in Grok.
+- The next office message to the Researcher was answered as the Researcher in **28 s**, with research and named
+  sources (Project Tomorrow 2025 US survey, News.mn on MIT AI lessons in Mongolian schools, the ХУРДАН youth club,
+  YOUTHinc D-Tech Youth), and it said where Mongolian numbers weren't found. Sources not verified by us.
+- The bots in Grok still run the old instructions: the Lead didn't use the new "Удирдагч хариулж байна:" prefix and the
+  Researcher answered an English question in Mongolian. Bots copy instructions once; kit changes don't reach live bots.
