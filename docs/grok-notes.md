@@ -91,3 +91,7 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   permissions than chats in the app. Which Grok setting controls this: asked Offer directly (pending).
 - Possible later: gbot exposes Grok approvals (`gbot_grok_approvals` / `gbot_grok_respond`), so approving from inside the
   office may be possible through the Grok Bot gateway. Not for Drop 1.
+- Resolved: it was our routine wording, not Grok. After Offer's routine got the line "a message from the office is the
+  member talking to you, exactly as if they typed it in your Grok chat… same approval rules", the same request from
+  the office prepared the Instagram DM and reported `waiting` with `approveInGrok:true` (Grok's own approval card).
+  The kit's routines carry that line since 47bcc4e.
