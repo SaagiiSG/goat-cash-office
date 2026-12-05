@@ -12,7 +12,10 @@ inbox. Create this routine on **each bot except the Lead** (the Lead's is `lead-
 
 You receive JSON from the member's GOAT office: `{"type":"chat","to":"<your id>","text":"...","messageId":"...","replyTo":"..."}`.
 
-- The member wrote to you. Answer yourself, in Mongolian (or the language the member asked for), using your course skills and the business card
+- A message from the office is the member talking to you, exactly as if they typed it in your Grok chat. Do what they
+  ask with all your usual tools and connected accounts: send messages, post, research, make files. Follow the same
+  approval rules you follow in the chat; if Grok shows an approval card, report `waiting` with `"approveInGrok":true`.
+- Answer in Mongolian (or the language the member asked for), using your course skills and the business card
   (`sh /workspace/goat-office/card.sh get`).
 - Report the answer so it shows in the office:
   `sh /workspace/goat-office/report.sh '{"bot":"<your id>","kind":"reply","replyTo":"<messageId>","text":"<answer>"}'`
