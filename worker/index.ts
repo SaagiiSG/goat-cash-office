@@ -40,7 +40,7 @@ export default {
     }
 
     let actor: 'member' | 'bot' | null = null
-    if (path === '/api/card') actor = (await isBot(req, env)) ? 'bot' : (await isMember(req, env)) ? 'member' : null
+    if (path === '/api/card' || path === '/api/hooks') actor = (await isBot(req, env)) ? 'bot' : (await isMember(req, env)) ? 'member' : null
     else if (MEMBER_ROUTES.has(path)) actor = (await isMember(req, env)) ? 'member' : null
     else if (BOT_ROUTES.has(path)) actor = (await isBot(req, env)) ? 'bot' : null
     else return new Response(null, { status: 404 })

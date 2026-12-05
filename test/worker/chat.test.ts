@@ -71,6 +71,46 @@ describe('chat to the Lead webhook', () => {
   })
 })
 
+describe('a bot with its own inbox webhook', () => {
+  it('registers with the bot key and is listed without its key', async () => {
+    const res = await call('/hooks', 'PUT', { bot: 'researcher', url: 'https://grok.test/researcher', key: 'researcher-key' }, 'bot')
+    expect(res.status).toBe(200)
+    const list = await (await call('/hooks', 'GET', undefined)).json()
+    expect(list).toEqual({ wired: ['researcher'] })
+    expect(JSON.stringify(list)).not.toContain('researcher-key')
+  })
+
+  it('gets chat for it straight at its own webhook, with its own key', async () => {
+    const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
+    await call('/hooks', 'PUT', { bot: 'researcher', url: 'https://grok.test/researcher', key: 'researcher-key' }, 'bot')
+    const msg = (await (await call('/chat', 'POST', { bot: 'researcher', text: 'Өрсөлдөгч?' })).json()) as ChatMessage
+    expect(msg.state).toBe('sent')
+    const [url, init] = spy.mock.calls[0]
+    expect(String(url)).toBe('https://grok.test/researcher')
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer researcher-key')
+    expect(JSON.parse(String(init?.body))).toMatchObject({ type: 'chat', to: 'researcher', messageId: msg.id })
+  })
+
+  it("still sends chat for a bot without its own webhook to the Lead's", async () => {
+    const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
+    await call('/chat', 'POST', { bot: 'analyst', text: 'ROAS?' })
+    expect(String(spy.mock.calls[0][0])).toBe('https://grok.test/hook')
+  })
+
+  it.each([
+    ['a non-https url', { bot: 'coach', url: 'http://grok.test/x', key: 'k' }],
+    ['an unknown bot', { bot: 'mom', url: 'https://grok.test/x', key: 'k' }],
+    ['an empty key', { bot: 'coach', url: 'https://grok.test/x', key: '' }],
+  ])('refuses %s', async (_name, body) => {
+    expect((await call('/hooks', 'PUT', body, 'bot')).status).toBe(400)
+  })
+
+  it('refuses a registration with no key or cookie', async () => {
+    const res = await exports.default.fetch('https://office.test/api/hooks', { method: 'PUT', body: JSON.stringify({ bot: 'coach', url: 'https://x.test', key: 'k' }) })
+    expect(res.status).toBe(401)
+  })
+})
+
 describe('business card and onboarding', () => {
   it('sends the onboarding request to the Lead and moves to asking', async () => {
     const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))

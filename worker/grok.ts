@@ -6,11 +6,14 @@ export type LeadPayload =
   | { type: 'onboarding'; officeUrl: string }
 
 // Grok's 200 means "the routine run started", not "the bot answered"; the answer comes back as a report.
-export async function sendToLead(env: Env, payload: LeadPayload, timeoutMs = 10_000): Promise<{ ok: true } | { ok: false; reason: string }> {
+export type Hook = { url: string; key: string }
+
+// Sends to the Lead's webhook (the secrets) unless a bot registered its own inbox webhook.
+export async function sendToLead(env: Env, payload: LeadPayload, timeoutMs = 10_000, hook?: Hook): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
-    const res = await fetch(env.GROK_WEBHOOK_URL, {
+    const res = await fetch(hook?.url ?? env.GROK_WEBHOOK_URL, {
       method: 'POST',
-      headers: { authorization: `Bearer ${env.GROK_WEBHOOK_KEY}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${hook?.key ?? env.GROK_WEBHOOK_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(timeoutMs),
     })

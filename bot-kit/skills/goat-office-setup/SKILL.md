@@ -90,14 +90,26 @@ Every bot reports through these files in the shared `/workspace`:
 ```sh
 cd /workspace/goat-office
 printf 'OFFICE_URL=%s\nBOT_KEY=%s\n' "$OFFICE_URL" "$BOT_KEY" > env && chmod 600 env
-cp app/bot-kit/skills/goat-office-report/report.sh app/bot-kit/skills/goat-office-report/card.sh .
+cp app/bot-kit/skills/goat-office-report/report.sh app/bot-kit/skills/goat-office-report/card.sh app/bot-kit/skills/goat-office-report/hook.sh .
 curl -sS "$OFFICE_URL/api/version"; echo
 sh report.sh '{"bot":"lead","kind":"done","task":"setup","title":"Оффис холбогдлоо","result":"Баг оффистой холбогдлоо. Одоо бизнесийн тань тухай хэдэн асуулт асууна."}'
 ```
 
 The last line must print `204`. Anything else: read the error, fix it, and run it again.
 
-## 6. Hand over
+## 6. Give every teammate its own inbox
+
+You can't pass office messages to other bots from inside your routine, so each of the six teammates needs its own
+**GOAT office inbox** routine (`app/bot-kit/bot-inbox-routine.md`). Ask the member to paste this into each teammate's
+chat, one bot at a time:
+
+> Set up your GOAT office inbox from https://github.com/SaagiiSG/goat-cash-office/blob/drop-1/bot-kit/bot-inbox-routine.md:
+> create the routine with a webhook trigger, then register it with `hook.sh` using your office bot id. Reply "done"
+> when it printed 200. Never show the webhook key in chat.
+
+Check with `curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/hooks"`: all six ids should be listed.
+
+## 7. Hand over
 
 Send the member (in Mongolian): the office link (`$OFFICE_URL`), "нэвтрэхдээ сонгосон нууц үгээ ашиглана",
 and "Cloudflare token-оо одоо устгаж болно; шинэчлэх үед шинээр үүсгэнэ". Then `unset CLOUDFLARE_API_TOKEN
@@ -117,7 +129,7 @@ If the newest tag is newer: ask for a Cloudflare token again (step 1, items 1–
 ```sh
 cd /workspace/goat-office/app && git checkout --quiet "$(git tag --sort=-v:refname | head -1)"
 npm ci && npm run deploy
-cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report/card.sh /workspace/goat-office/
+cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report/card.sh bot-kit/skills/goat-office-report/hook.sh /workspace/goat-office/
 ```
 
 and tell the member the new version number. Without git, download the tarball as in step 2 into a fresh `app`.

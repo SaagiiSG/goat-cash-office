@@ -1,12 +1,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { BOTS, isBotId } from '@shared/bots'
 import { arrivedBots } from '@shared/onboarding'
-import type { BotState, Card, ChatMessage, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
+import type { BotId, BotState, Card, ChatMessage, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
 import { tierFromRevenue } from '@shared/tier'
 import { OFFICE_VERSION } from '@shared/version'
 import { safeEqual, signSession } from './auth'
 import type { Env } from './env'
-import { sendToLead } from './grok'
+import { sendToLead, type Hook } from './grok'
 import { migrate } from './schema'
 
 const LOGIN_WINDOW_MS = 60_000
@@ -110,6 +110,8 @@ export class Office extends DurableObject<Env> {
     if (path === '/chat' && req.method === 'POST') return this.chat(req)
     if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)
     if (path === '/onboarding/start' && req.method === 'POST') return this.startOnboarding(req)
+    if (path === '/hooks' && req.method === 'GET') return Response.json({ wired: BOTS.filter((b) => this.hook(b.id)).map((b) => b.id) })
+    if (path === '/hooks' && req.method === 'PUT') return this.putHook(req)
     return new Response(null, { status: 404 })
   }
 
@@ -330,8 +332,25 @@ export class Office extends DurableObject<Env> {
     return Response.json(await this.deliver(msg, req.headers.get('x-origin') ?? ''))
   }
 
+  // ---------- per-bot inbox webhooks (the Lead can't hand off from inside its routine; spec §8) ----------
+
+  private hook(bot: BotId): Hook | undefined {
+    const v = this.kv(`hook:${bot}`)
+    return v ? (JSON.parse(v) as Hook) : undefined
+  }
+
+  private async putHook(req: Request): Promise<Response> {
+    const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+    if (!b || !isBotId(b.bot)) return Response.json({ error: 'bot must be a bot id' }, { status: 400 })
+    if (typeof b.url !== 'string' || !b.url.startsWith('https://') || b.url.length > 500) return Response.json({ error: 'url must be an https URL' }, { status: 400 })
+    if (!str(b.key, 300) || !b.key) return Response.json({ error: 'key must be 1 to 300 characters' }, { status: 400 })
+    this.setKv(`hook:${b.bot}`, JSON.stringify({ url: b.url, key: b.key } satisfies Hook))
+    return Response.json({ wired: BOTS.filter((x) => this.hook(x.id)).map((x) => x.id) })
+  }
+
   private async deliver(msg: ChatMessage, officeUrl: string): Promise<ChatMessage> {
-    const sent = await sendToLead(this.env, { type: 'chat', messageId: msg.id, to: msg.bot, text: msg.text, ...(msg.replyTo ? { replyTo: msg.replyTo } : {}), officeUrl }, this.leadTimeoutMs)
+    const hook = this.hook(msg.bot === 'team' ? 'lead' : msg.bot)
+    const sent = await sendToLead(this.env, { type: 'chat', messageId: msg.id, to: msg.bot, text: msg.text, ...(msg.replyTo ? { replyTo: msg.replyTo } : {}), officeUrl }, this.leadTimeoutMs, hook)
     const out: ChatMessage = { ...msg, state: sent.ok ? 'sent' : 'failed' }
     this.sql.exec('UPDATE messages SET state = ? WHERE id = ?', out.state, out.id)
     this.broadcast({ type: 'message', message: out })

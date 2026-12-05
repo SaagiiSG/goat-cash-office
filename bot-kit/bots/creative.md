@@ -33,3 +33,8 @@ Use the `goat-office-report` skill. In short:
 | T3 | $100k and up | goat-pro-ad-creation, goat-pro-ugc-creators |
 
 Tier bands come from goat-hq. The office works the tier out from the business card.
+
+## The office inbox
+
+This bot owns its own **GOAT office inbox** routine with a webhook trigger, so office messages reach it directly.
+Set it up from `bot-kit/bot-inbox-routine.md` and register it with `hook.sh`.

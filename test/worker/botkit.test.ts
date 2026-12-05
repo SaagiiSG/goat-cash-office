@@ -16,6 +16,10 @@ describe('bot kit', () => {
     }
   })
 
+  it('gives every teammate except the Lead its own office inbox', () => {
+    for (const b of BOTS.filter((x) => x.id !== 'lead')) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).toContain('bot-inbox-routine.md')
+  })
+
   it('only shows example reports the office accepts', () => {
     const blocks = jsonBlocks(reportSkill)
     expect(blocks.length).toBeGreaterThanOrEqual(6)
