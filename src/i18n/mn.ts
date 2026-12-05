@@ -25,6 +25,7 @@ export const mn = {
     fix: 'Засах',
     team: 'Баг',
   },
+  team: { title: 'Баг', notArrived: 'Оффист ирээгүй' },
   done: {
     title: 'Дууссан',
     today: 'Өнөөдөр',

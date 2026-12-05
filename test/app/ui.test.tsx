@@ -146,6 +146,15 @@ describe('OfficeUI', () => {
     expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
   })
 
+  it('lists all seven bots in the left sidebar, and clicking one opens its chat', async () => {
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { researcher: { status: 'working', lastText: '5 бүтээгдэхүүн шалгаж байна' } }) })} />)
+    const team = screen.getByRole('region', { name: 'Баг' })
+    expect(within(team).getAllByRole('button')).toHaveLength(7)
+    expect(within(team).getByText('5 бүтээгдэхүүн шалгаж байна')).toBeInTheDocument()
+    await userEvent.click(within(team).getByRole('button', { name: /Судлаач/ }))
+    expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
+  })
+
   it('shows how many bots wait in the tab title', () => {
     render(<OfficeUI api={fakeApi({ snapshot: withBots(emptySnapshot(), { offer: { status: 'waiting' }, media: { status: 'waiting' } }) })} />)
     expect(document.title).toBe('(2) GOAT оффис')

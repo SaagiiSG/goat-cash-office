@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { mn } from '@/i18n/mn'
+import { cn } from '@/lib/utils'
 import { displayStatus } from '@/state/derive'
 import { BotAvatar } from './BotAvatar'
 
@@ -15,6 +16,8 @@ export interface NowPanelProps {
   now: number
   onAnswer: (bot: BotId, text: string, questionId: string) => void
   onOpenBot: (id: BotId) => void
+  /** The desktop shows the team in the left sidebar instead. */
+  showTeam?: boolean
 }
 
 function WaitingCard({ task, onAnswer, onOpenBot }: { task: Task; onAnswer: NowPanelProps['onAnswer']; onOpenBot: NowPanelProps['onOpenBot'] }) {
@@ -96,12 +99,12 @@ function TaskRow({ task, onOpenBot }: { task: Task; onOpenBot: NowPanelProps['on
 }
 
 /** Right panel: who's on the team, what waits on the member, what's in progress. */
-export function NowPanel({ snapshot, now, onAnswer, onOpenBot }: NowPanelProps) {
+export function NowPanel({ snapshot, now, onAnswer, onOpenBot, showTeam = true }: NowPanelProps) {
   const waiting = snapshot.tasks.filter((t) => t.status === 'waiting' && t.question)
   const ongoing = snapshot.tasks.filter((t) => t.status === 'active' || t.status === 'error')
   return (
     <section aria-label={mn.now.title} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 px-4 pt-4 pb-3" role="list" aria-label={mn.now.team}>
+      {showTeam && <div className="flex items-center gap-2 px-4 pt-4 pb-3" role="list" aria-label={mn.now.team}>
         {BOTS.map((b) => {
           const state = snapshot.bots.find((x) => x.id === b.id)
           if (!state?.arrived) return null
@@ -117,8 +120,8 @@ export function NowPanel({ snapshot, now, onAnswer, onOpenBot }: NowPanelProps) 
             </Tooltip>
           )
         })}
-      </div>
-      <ScrollArea className="min-h-0 flex-1">
+      </div>}
+      <ScrollArea className={cn('min-h-0 flex-1', !showTeam && 'pt-3')}>
         <div className="px-3 pb-4">
           {waiting.length > 0 && (
             <>

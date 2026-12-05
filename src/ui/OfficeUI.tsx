@@ -19,6 +19,7 @@ import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
 import { Composer } from './Composer'
 import { DonePanel } from './DonePanel'
+import { TeamList } from './TeamList'
 import { Login } from './Login'
 import { NowPanel } from './NowPanel'
 import { NoWebGL } from './NoWebGL'
@@ -198,6 +199,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           !showPanels && 'pointer-events-none -translate-x-4 opacity-0',
         )}
       >
+        <TeamList snapshot={snapshot} now={now} active={chatBot} onOpen={openBot} />
         <DonePanel snapshot={snapshot} now={now} onOpen={setReader} />
       </aside>}
 
@@ -212,7 +214,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         ) : chatBot ? (
           <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={(b, t) => void api.send(b, t)} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />
         ) : (
-          <NowPanel snapshot={snapshot} now={now} onAnswer={(b, t, q) => void api.send(b, t, q)} onOpenBot={openBot} />
+          <NowPanel snapshot={snapshot} now={now} onAnswer={(b, t, q) => void api.send(b, t, q)} onOpenBot={openBot} showTeam={false} />
         )}
       </aside>}
 
