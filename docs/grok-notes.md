@@ -43,3 +43,14 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   reusing the Lead's `/workspace/goat-office/env`. `/workspace` is shared across his bots, as expected.
 - Offer and Creative reported existing work that is waiting on Odko's approval as `done` ("…зөвшөөрөл хүлээж байна").
   The bot instructions need a sharper rule: anything waiting on a person is `waiting`, never `done`.
+
+## 4 Dec 2026: bots hidden outside, and onboarding from the Lead's memory
+
+- Saagii: "4 of his teammates are connected but I don't see them in the office". The six non-Lead bots had reported,
+  but arrival came only from the business card (empty), so they waited outside the door. Fixed (5b3390d): a report
+  brings its bot in, arrival only goes one way, upgrade v2 brought in every bot that had reported. All 7 at their desks.
+- The onboarding request is only sent on the first visit ('new'); a pre-webhook test visit had used it up on
+  Saagii's office. Re-sent with `POST /api/onboarding/start`.
+- The Lead answered in **11 s** and filled 6 of 8 card facts from its Grok memory (sell, channel, country, revenue
+  $7,221 → T1, ad spend, goal), leaving problem and customer for the office to ask. Acceptance check passes (on
+  Saagii's own office rather than a fresh test deploy).
