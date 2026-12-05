@@ -89,6 +89,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     setChatBot((cur) => (cur === id ? null : id))
     setReader(null)
   }, [])
+  // The Lead answers for the team, so a team message opens the Lead's chat; the member sees it land and the reply arrive.
+  const sendAndOpen = useCallback((b: BotId | 'team', t: string) => {
+    void api.send(b, t)
+    setChatBot(b === 'team' ? 'lead' : b)
+  }, [api])
   const openTask = useCallback((t: Task) => (t.status === 'done' ? setReader(t) : setChatBot(t.bot)), [])
   const shortcuts = useMemo(
     () => ({
@@ -174,7 +179,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           onAnswer={(b, t, q) => void api.send(b, t, q)}
           onOpenBot={(id) => setChatBot(id)}
           onOpenTask={openTask}
-          onSend={(b, t) => void api.send(b, t)}
+          onSend={sendAndOpen}
           top={snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : undefined}
         />
       )}
@@ -212,7 +217,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       </aside>}
 
       {!phone && <div className={cn('panel absolute bottom-5 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', !showPanels && 'pointer-events-none opacity-0')}>
-        <Composer placeholder={mn.composer.placeholder} onSend={(b, t) => void api.send(b, t)} />
+        <Composer placeholder={mn.composer.placeholder} onSend={sendAndOpen} />
       </div>}
 
       <ResultReader task={reader} onClose={() => setReader(null)} />

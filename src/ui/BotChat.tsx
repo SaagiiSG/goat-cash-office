@@ -27,7 +27,7 @@ export function BotChat({ snapshot, bot, now, onSend, onRetry, onBack }: BotChat
   const state = snapshot.bots.find((b) => b.id === bot)
   const d = state ? displayStatus(state, now) : 'idle'
   const entries: Entry[] = [
-    ...snapshot.messages.filter((m) => m.bot === bot || m.from === bot).map((msg) => ({ kind: 'msg' as const, at: msg.at, msg })),
+    ...snapshot.messages.filter((m) => m.bot === bot || m.from === bot || (bot === 'lead' && m.bot === 'team')).map((msg) => ({ kind: 'msg' as const, at: msg.at, msg })),
     ...snapshot.feed.filter((f) => f.bot === bot && f.kind !== 'reply' && f.text).map((item) => ({ kind: 'step' as const, at: item.at, item })),
   ].sort((a, b) => a.at - b.at)
   const lastMember = [...entries].reverse().find((e) => e.kind === 'msg' && e.msg.from === 'member')

@@ -85,6 +85,14 @@ describe('BotChat', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Дахин илгээх' }))
     expect(onRetry).toHaveBeenCalledWith('m-1')
   })
+
+  it("shows team messages and the Lead's answer in the Lead's chat", () => {
+    const asked: ChatMessage = { id: 'm-team', bot: 'team', from: 'member', text: 'hello from the office', at: 1, state: 'answered' }
+    const answer: ChatMessage = { id: 'm-ans', bot: 'lead', from: 'lead', text: 'Сайн байна уу!', at: 2, state: 'sent', replyTo: 'm-team' }
+    render(<BotChat snapshot={{ ...emptySnapshot(), messages: [asked, answer] }} bot="lead" now={0} onSend={() => {}} onRetry={() => {}} onBack={() => {}} />)
+    expect(screen.getByText('hello from the office')).toBeInTheDocument()
+    expect(screen.getByText('Сайн байна уу!')).toBeInTheDocument()
+  })
 })
 
 describe('renderMarkdown', () => {
@@ -105,6 +113,14 @@ describe('OfficeUI', () => {
     expect(screen.getByRole('region', { name: 'Дууссан' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Одоо' })).toBeInTheDocument()
     expect(screen.getByPlaceholderText(/Багтаа бичих/)).toBeInTheDocument()
+  })
+
+  it("opens the Lead's chat after sending to the team, so the message and the answer are visible", async () => {
+    const send = vi.fn(async () => {})
+    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+    await userEvent.type(screen.getByPlaceholderText(/Багтаа бичих/), 'hello{Enter}')
+    expect(send).toHaveBeenCalledWith('team', 'hello')
+    expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
   })
 
   it('shows how many bots wait in the tab title', () => {
