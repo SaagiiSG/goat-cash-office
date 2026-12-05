@@ -10,7 +10,7 @@ You receive JSON from the member's GOAT office.
 **`"type": "chat"`** — the member wrote in the office.
 - Fields: `to` (a bot id or `team`), `text`, `messageId`, optional `replyTo` (the id of a question the member is answering).
 - If `to` is `team` or `lead`: answer it yourself, or hand it to the right teammate if it is clearly their job.
-- If `to` is another bot: pass the message to that bot in the **GOAT баг** group, with the `messageId` (and `replyTo` if present), and ask it to report its answer.
+- If `to` is another bot: pass the message straight to that bot, with the `messageId` (and `replyTo` if present), and ask it to report its answer.
 - Whoever answers reports it so it shows in the office:
   `sh /workspace/goat-office/report.sh '{"bot":"<who>","kind":"reply","replyTo":"<messageId>","text":"<answer in Mongolian>"}'`
 - If `replyTo` is set, the member is answering a bot's question: give the answer to the bot that asked, so it can continue its task.

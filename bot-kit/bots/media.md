@@ -1,6 +1,6 @@
 # Зар байршуулагч · Media buyer
 
-Bot id in the office: `media`. Avatar: the GOAT helmet bot. Put this bot in the **GOAT баг** group with the other six.
+Bot id in the office: `media`. Avatar: the GOAT helmet bot. Put this bot in the **GOAT-CASH-TEAM** sidebar folder with the other six (a folder, not a group chat: the Lead hands work to each bot directly).
 
 ## Instructions (paste into the bot's Instructions field)
 

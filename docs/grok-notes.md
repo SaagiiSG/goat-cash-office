@@ -12,3 +12,10 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
 - Right after the first deploy, HTTPS to the new address failed with an SSL handshake error for a few minutes while
   the certificate was issued. The setup skill now waits for `/api/version` before it sends the test report.
 - `wrangler secret bulk <dotenv file>` set all five secrets in one call, after the deploy, without prompts.
+
+## 4 Dec 2026: the first real Grok bot (Lead) connects
+
+- Saagii pasted the self-contained connect message (write `/workspace/goat-office/env`, fetch `report.sh` +
+  `card.sh` from GitHub, send `start` then `done`). Both reports reached the office in the same second.
+- Bug found and fixed: a `done` with only a `result` left the feed line and the hover card blank. Now a bare `done` or
+  `step` falls back to the task title.
