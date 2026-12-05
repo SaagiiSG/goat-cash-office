@@ -106,3 +106,7 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   own actions and expose a whole-account key. Not shipped. Options left: a Grok "always allow" for chosen actions (if
   it exists), approving from the Grok phone app, or in-office approval in Drop 2 if Grok offers an approvals-only token.
 - Found on the way: Saagii's Offer and Creative are one Grok bot, "Goat Offer & Creative", reporting under both ids.
+- Answered by Saagii's bot from its view of the app: Grok's Settings → Custom rules hold "Allow" rules (e.g. "Send
+  WhatsApp messages to Shefa K via the computerUse subagent tool"), but they apply only when the member says "send" in
+  the chat, not to routines, office messages or other bots. Phone approval: unknown. So outbound actions from office
+  runs always need approval in Grok. The lesson says so. In-office approval is a Drop 2 item.
