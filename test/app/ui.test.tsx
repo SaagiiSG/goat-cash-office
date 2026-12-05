@@ -62,6 +62,17 @@ describe('NowPanel', () => {
     expect(onAnswer).toHaveBeenCalledWith('offer', 'B', 'q-1')
   })
 
+  it('sends an answer once even when the button is pressed twice, until the bot asks something new', async () => {
+    const onAnswer = vi.fn()
+    const { rerender } = render(<NowPanel snapshot={waiting({ id: 'q-1', text: 'Линк аль нь?', options: ['A', 'B'] })} now={0} onAnswer={onAnswer} onOpenBot={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'A' }))
+    await userEvent.click(screen.getByRole('button', { name: 'A' }))
+    expect(onAnswer).toHaveBeenCalledTimes(1)
+    rerender(<NowPanel snapshot={waiting({ id: 'q-2', text: 'Хэзээ үргэлжлүүлэх вэ?', options: ['Үргэлжлүүл'] })} now={0} onAnswer={onAnswer} onOpenBot={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Үргэлжлүүл' }))
+    expect(onAnswer).toHaveBeenLastCalledWith('offer', 'Үргэлжлүүл', 'q-2')
+  })
+
   it('points Grok approval cards to Grok instead of showing answer buttons', () => {
     render(<NowPanel snapshot={waiting({ id: 'q-2', text: 'Зар эхлүүлэх үү?', approveInGrok: true })} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
     expect(screen.getByText(/Grok апп дээр зөвшөөрнө үү/)).toBeInTheDocument()

@@ -19,6 +19,7 @@ export const mn = {
     ongoing: 'Хийж буй ажил',
     empty: 'Одоогоор хийж буй ажил алга. Доор багтаа бичээд ажил өгөөрэй.',
     step: (s: string) => `алхам ${s}`,
+    answered: 'Хариулт илгээгдлээ',
     answerPlaceholder: 'Хариугаа бичих…',
     send: 'Илгээх',
     approveInGrok: 'Энэ алхмыг Grok апп дээр зөвшөөрнө үү.',

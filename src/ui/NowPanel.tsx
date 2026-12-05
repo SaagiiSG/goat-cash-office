@@ -22,10 +22,15 @@ export interface NowPanelProps {
 
 function WaitingCard({ task, onAnswer, onOpenBot }: { task: Task; onAnswer: NowPanelProps['onAnswer']; onOpenBot: NowPanelProps['onOpenBot'] }) {
   const [reply, setReply] = useState('')
+  const [answered, setAnswered] = useState<string | null>(null)
   const q = task.question!
   const info = botInfo(task.bot)
+  // One answer per question: a double tap would start the bot twice. A new question id unlocks the card.
+  const locked = answered === q.id
   const send = (text: string) => {
-    if (text.trim()) onAnswer(task.bot, text.trim(), q.id)
+    if (locked || !text.trim()) return
+    setAnswered(q.id)
+    onAnswer(task.bot, text.trim(), q.id)
     setReply('')
   }
   return (
@@ -45,7 +50,7 @@ function WaitingCard({ task, onAnswer, onOpenBot }: { task: Task; onAnswer: NowP
           {q.options && q.options.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {q.options.map((o) => (
-                <Button key={o} type="button" size="sm" variant="outline" className="rounded-full bg-card" onClick={() => send(o)}>
+                <Button key={o} type="button" size="sm" variant="outline" className="rounded-full bg-card" disabled={locked} onClick={() => send(o)}>
                   {o}
                 </Button>
               ))}
@@ -58,8 +63,8 @@ function WaitingCard({ task, onAnswer, onOpenBot }: { task: Task; onAnswer: NowP
               send(reply)
             }}
           >
-            <Input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={mn.now.answerPlaceholder} aria-label={mn.now.answerPlaceholder} className="h-8 bg-card" />
-            <Button type="submit" size="icon-sm" variant="secondary" disabled={!reply.trim()} aria-label={mn.now.send}>
+            <Input value={reply} onChange={(e) => setReply(e.target.value)} disabled={locked} placeholder={locked ? mn.now.answered : mn.now.answerPlaceholder} aria-label={mn.now.answerPlaceholder} className="h-8 bg-card" />
+            <Button type="submit" size="icon-sm" variant="secondary" disabled={locked || !reply.trim()} aria-label={mn.now.send}>
               <ArrowUp className="size-3.5" />
             </Button>
           </form>
