@@ -82,3 +82,12 @@ What the first end-to-end run with Saagii's real Cloudflare and Grok accounts sh
   now locks after the first answer until the bot asks something new.
 - Offer, asked to "send it for me" to Odko, said it can't message Odko from an office run (draft only) and asked
   for approval in the Grok chat. Bots stay inside what they're allowed to do.
+
+## 4 Dec 2026: office runs can't do what the bot does in the Grok chat
+
+- Offer, asked from the office to send a post to Odko: "оффисоос би Odko руу шууд мессеж илгээх эрхгүй (зөвхөн draft)"
+  and waited for approval in the Grok chat. Saagii: "the bots in the office should have the full access to their
+  computer to send messages or whatever I do in my grok bot". Runs started by a routine webhook appear to get stricter
+  permissions than chats in the app. Which Grok setting controls this: asked Offer directly (pending).
+- Possible later: gbot exposes Grok approvals (`gbot_grok_approvals` / `gbot_grok_respond`), so approving from inside the
+  office may be possible through the Grok Bot gateway. Not for Drop 1.
