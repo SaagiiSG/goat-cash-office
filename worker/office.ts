@@ -314,7 +314,8 @@ export class Office extends DurableObject<Env> {
     }
     const v = validateReport(body)
     if (!v.ok) return Response.json({ error: v.error }, { status: 400 })
-    if (v.report.handoffTo && !this.hasBot(v.report.handoffTo)) return Response.json({ error: 'handoffTo must be a bot in the office' }, { status: 400 })
+    // Like `with`: a handoff to a bot that isn't in the office is dropped, never the whole report.
+    if (v.report.handoffTo && !this.hasBot(v.report.handoffTo)) delete v.report.handoffTo
     if (!this.hasBot(v.report.bot) && this.botIds().length >= MAX_BOTS) return Response.json({ error: `the office is full: at most ${MAX_BOTS} bots` }, { status: 409 })
     for (const e of this.ingest(v.report)) this.broadcast(e)
     return new Response(null, { status: 204 })

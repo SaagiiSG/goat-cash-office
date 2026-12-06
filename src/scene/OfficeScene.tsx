@@ -45,7 +45,7 @@ function useHandoffs(snapshot: Snapshot) {
   const seen = useRef<Set<string> | null>(null)
   const [active, setActive] = useState<Partial<Record<BotId, Handoff>>>({})
   useEffect(() => {
-    const done = snapshot.tasks.filter((t) => t.status === 'done' && t.handoffTo && t.handoffTo in DESKS && t.bot in DESKS)
+    const done = snapshot.tasks.filter((t) => t.status === 'done' && t.handoffTo && Object.hasOwn(DESKS, t.handoffTo) && Object.hasOwn(DESKS, t.bot))
     if (!seen.current) {
       seen.current = new Set(done.map((t) => t.id))
       return
@@ -65,7 +65,7 @@ export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, loc
   const now = Date.now()
   const { active, finish } = useHandoffs(snapshot)
   const seats = useMemo(() => {
-    const waiting = snapshot.bots.filter((b) => b.id in DESKS && displayStatus(b, now) === 'waiting')
+    const waiting = snapshot.bots.filter((b) => Object.hasOwn(DESKS, b.id) && displayStatus(b, now) === 'waiting')
     return Object.fromEntries(waiting.map((b, i) => [b.id, i])) as Partial<Record<BotId, number>>
   }, [snapshot.bots, now])
   return (
@@ -78,7 +78,7 @@ export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, loc
       </directionalLight>
       <Room card={snapshot.card} tier={snapshot.tier} night={time === 'night'} />
       {/* Only the 7 desks of the fixed layout exist until the layout engine (Task 3) seats every bot. */}
-      {snapshot.bots.filter((b) => b.id in DESKS).map((b) => (
+      {snapshot.bots.filter((b) => Object.hasOwn(DESKS, b.id)).map((b) => (
         <BotActor
           key={b.id}
           bot={b}

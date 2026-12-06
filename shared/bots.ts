@@ -30,7 +30,7 @@ export const BUILT_IN: readonly BotInfo[] = [
   builtIn('analyst', 'Шинжээч', 'Analyst', 'Зарын үр дүн, сургамж', 'flask-conical', 'clipboard-chart', 'Зар'),
 ]
 
-const RESERVED = new Set(['team', 'customer'])
+const RESERVED = new Set(['team', 'customer', 'constructor'])
 const ID = /^[a-z][a-z0-9-]{0,31}$/
 
 export const isValidBotId = (x: unknown): x is BotId => typeof x === 'string' && ID.test(x) && !RESERVED.has(x)

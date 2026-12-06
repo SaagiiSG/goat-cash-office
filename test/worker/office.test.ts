@@ -100,10 +100,21 @@ describe('reports', () => {
     ['unknown kind', { bot: 'lead', kind: 'dance' }],
     ['text over 2,000 chars', { bot: 'lead', kind: 'step', text: 'а'.repeat(2001) }],
     ['result over 50,000 chars', { bot: 'lead', kind: 'done', result: 'а'.repeat(50_001) }],
-    ['handoff to a non-bot', { bot: 'lead', kind: 'done', handoffTo: 'mom' }],
+    ['handoff to a non-bot', { bot: 'lead', kind: 'done', handoffTo: 'Mom!' }],
     ['body that is not JSON', 'not json'],
   ])('rejects %s with 400', async (_name, body) => {
     expect((await report(body)).status).toBe(400)
+  })
+})
+
+describe('a handoff to a bot that is not in the office', () => {
+  it('keeps the report and drops the handoff', async () => {
+    expect((await report({ bot: 'lead', kind: 'done', task: 't-h', title: 'x', result: 'ok', handoffTo: 'nobody' })).status).toBe(204)
+    const s = await snapshot()
+    const t = s.tasks.find((x) => x.id === 't-h')
+    expect(t?.status).toBe('done')
+    expect(t?.handoffTo).toBeUndefined()
+    expect(s.feed.at(-1)?.handoffTo).toBeUndefined()
   })
 })
 

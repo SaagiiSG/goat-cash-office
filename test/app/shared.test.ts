@@ -27,7 +27,7 @@ describe('BUILT_IN', () => {
 
 describe('isValidBotId', () => {
   it.each(['lead', 'sales-2', 'a'.repeat(32)])('accepts %s', (id) => expect(isValidBotId(id)).toBe(true))
-  it.each(['Team', '2x', '../x', 'a'.repeat(33), 'team', 'customer', 7])('rejects %s', (id) => expect(isValidBotId(id)).toBe(false))
+  it.each(['Team', '2x', '../x', 'a'.repeat(33), 'team', 'customer', 'constructor', 7])('rejects %s', (id) => expect(isValidBotId(id)).toBe(false))
 })
 
 describe('botInfo', () => {
