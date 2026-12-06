@@ -143,6 +143,60 @@ describe('meetings', () => {
   })
 })
 
+describe('handoff seating', () => {
+  const across = (l: Layout, roomId: string, a: Seat, b: Seat) => {
+    const r = room(l, roomId).table!.rect
+    const [mx, mz] = [(a.pos[0] + b.pos[0]) / 2, (a.pos[2] + b.pos[2]) / 2]
+    expect(Math.cos(a.facing - b.facing)).toBeCloseTo(-1, 6) // they face each other
+    expect(mx > r.minX && mx < r.maxX && mz > r.minZ && mz < r.maxZ).toBe(true) // the table is between them
+  }
+  it('a cross-team handoff sits across the meeting-room table', () => {
+    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const }))
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx({ handoffs: [{ key: 'h', from: 'a1', to: 'b1' }] }))
+    expect(p.meetings[0].roomId).toBe('meeting')
+    across(l, 'meeting', p.spot.a1, p.spot.b1)
+  })
+  it('a same-team handoff sits across its wing table', () => {
+    const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа', { status: 'working' })]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx({ handoffs: [{ key: 'h', from: 'a1', to: 'a2' }] }))
+    const w = l.roomOfTeam[teamKey('Алфа')]
+    expect(p.meetings[0].roomId).toBe(w)
+    across(l, w, p.spot.a1, p.spot.a2)
+  })
+  it('across from a near-side giver it borrows a colleague\'s chair, and that colleague gathers elsewhere', () => {
+    // 6 in a wing: own chairs 0-3 are on the far side, 4-5 on the near side with the guest chairs
+    const bots = Array.from({ length: 6 }, (_, i) => bot(`a${i}`, 'Алфа'))
+    const l = layoutOf(bots)
+    const w = l.roomOfTeam[teamKey('Алфа')]
+    const p = placeBots(snap(bots), l, ctx({ handoffs: [{ key: 'h', from: 'a4', to: 'a5' }], seatedRoomId: w }))
+    across(l, w, p.spot.a4, p.spot.a5)
+    expect(isAt(p.spot.a5, room(l, w).table!.chairs.slice(0, 4))).toBe(true) // a far-side colleague's own chair
+    const keys = Object.values(p.spot).map((s) => `${s.pos[0].toFixed(3)},${s.pos[2].toFixed(3)}`)
+    expect(new Set(keys).size).toBe(6)
+  })
+})
+
+describe('the lounge', () => {
+  it('spreads idle bots over the sofa groups', () => {
+    const bots = [...Array.from({ length: 4 }, (_, i) => bot(`w${i}`, 'Алфа', { status: 'working' })), ...Array.from({ length: 4 }, (_, i) => bot(`i${i}`, 'Бета'))]
+    const l = layoutOf(bots)
+    const tables = l.furniture.filter((f) => f.kind === 'coffee-table').map((f) => [(f.rect.minX + f.rect.maxX) / 2, (f.rect.minZ + f.rect.maxZ) / 2])
+    expect(tables.length).toBeGreaterThanOrEqual(2)
+    const p = placeBots(snap(bots), l, ctx())
+    const perGroup = new Map<number, number>()
+    for (const id of ['i0', 'i1', 'i2', 'i3']) {
+      const s = p.spot[id]
+      expect(isAt(s, l.lounge)).toBe(true)
+      const g = tables.map(([x, z]) => Math.hypot(s.pos[0] - x, s.pos[2] - z)).reduce((best, d, k, all) => (d < all[best] ? k : best), 0)
+      perGroup.set(g, (perGroup.get(g) ?? 0) + 1)
+    }
+    expect(Math.max(...perGroup.values())).toBeLessThanOrEqual(Math.ceil(4 / tables.length))
+    expect(new Set(['i0', 'i1', 'i2', 'i3'].map((id) => p.spot[id].pos.join())).size).toBe(4)
+  })
+})
+
 describe('the team gathers', () => {
   it('only idle bots of the seated wing move to the table', () => {
     const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа', { status: 'working' }), bot('b1', 'Бета'), bot('a3', 'Алфа', { arrived: false })]

@@ -13,6 +13,7 @@ import { BotActor, SPEED } from './motion/BotActor'
 import { createPlanner } from './motion/paths'
 import { freshHandoffs, placeBots, type PlaceContext } from './motion/placement'
 import { RoomEnv } from './RoomEnv'
+import { FADE_MS, useFadedLayout } from './useFadedLayout'
 
 export type TimeOfDay = 'now' | 'day' | 'evening' | 'night'
 type Resolved = Exclude<TimeOfDay, 'now'>
@@ -44,7 +45,6 @@ export interface OfficeSceneProps {
 
 const HANDOFF_SIT_MS = 6000 // seated at the table: the giver holds the envelope the first half, the receiver the second
 const BENCH_VISIT = 0.8 // the giver stands this far in front of a waiting receiver's bench seat
-const FADE_MS = 150 // each half of the fade when the building is rebuilt
 
 type Handoff = PlaceContext['handoffs'][number]
 /** A handoff on stage, with the wall-clock times the envelope changes hands and the bots go back. */
@@ -72,23 +72,6 @@ function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handof
     staged.add(h.key)
   }
   return { ...p, staged }
-}
-
-/** The building on screen: a new layout fades in through the sky colour (~300 ms in all), or cuts in with reduced motion. */
-function useFadedLayout(next: Layout, reducedMotion: boolean) {
-  const [shown, setShown] = useState(next)
-  const [fading, setFading] = useState(false)
-  useEffect(() => {
-    if (next === shown) return
-    if (reducedMotion) return setShown(next)
-    setFading(true)
-    const t = window.setTimeout(() => {
-      setShown(next)
-      setFading(false)
-    }, FADE_MS)
-    return () => window.clearTimeout(t)
-  }, [next, shown, reducedMotion])
-  return { layout: shown, fading }
 }
 
 export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, onBotClick }: OfficeSceneProps) {

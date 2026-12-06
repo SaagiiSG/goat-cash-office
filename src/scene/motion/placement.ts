@@ -54,17 +54,33 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
   }
   const free = (id: string) => byId.has(id) && !claimed.has(id)
 
-  // Seats of one table: own chairs by wing index, guests by guest chair then standing.
-  const guestsUsed = new Map<string, number>()
-  const sit = (id: string, roomId: string, ownWing: boolean, roomTable: TablePlan) => {
-    const own = ownWing ? roomTable.chairs[chairIndex.get(id)!] : undefined
-    if (own) return { ...own, seated: true }
-    const g = guestsUsed.get(roomId) ?? 0
-    guestsUsed.set(roomId, g + 1)
-    const guests = roomTable.guestChairs
-    if (g < guests.length) return { ...guests[g], seated: true }
-    const stand = roomTable.standing
-    return { ...stand[Math.min(g - guests.length, stand.length - 1)], seated: false }
+  // Table seats taken so far: no two bots ever share one.
+  const used = new Set<Seat>()
+  const isFree = (seat: Seat | undefined): seat is Seat => !!seat && !used.has(seat)
+  const take = (seat: Seat, seated: boolean) => (used.add(seat), { ...seat, seated })
+  const ownChair = (id: string, roomId: string, t: TablePlan) => (roomOf(id) === roomId ? t.chairs[chairIndex.get(id)!] : undefined)
+  // One bot at a table: its own chair in its own wing, else the first free chair (meeting room) or guest chair, else standing.
+  const sit = (id: string, roomId: string, t: TablePlan) => {
+    const seat = [ownChair(id, roomId, t), ...(roomId === MEETING_ROOM ? t.chairs : []), ...t.guestChairs].find(isFree)
+    if (seat) return take(seat, true)
+    return take(t.standing.find(isFree) ?? t.standing[t.standing.length - 1], false) // overflow shares the last spot; can't happen at the caps
+  }
+  // A handoff sits across the table so the envelope crosses it (§7): the giver in its own chair (any chair in the meeting
+  // room), the receiver in the free seat facing it: its own chair, then a guest chair, then any chair, nearest first.
+  const handoffSeats = (from: string, to: string, roomId: string, t: TablePlan) => {
+    const all = [...t.chairs, ...t.guestChairs]
+    const givers = roomId === MEETING_ROOM ? all : [ownChair(from, roomId, t), ...t.guestChairs]
+    const rank = (r: Seat) => (r === ownChair(to, roomId, t) ? 0 : t.guestChairs.includes(r) ? 1 : 2)
+    let best: { g: Seat; r: Seat; cost: number } | undefined
+    for (const [gi, g] of givers.entries()) {
+      if (!isFree(g)) continue
+      for (const r of all) {
+        if (r === g || !isFree(r) || Math.cos(g.facing - r.facing) > -0.99) continue
+        const cost = (roomId === MEETING_ROOM ? 0 : gi) * 1e4 + rank(r) * 1e3 + Math.hypot(g.pos[0] - r.pos[0], g.pos[2] - r.pos[2])
+        if (!best || cost < best.cost) best = { g, r, cost }
+      }
+    }
+    return best && [take(best.g, true), take(best.r, true)]
   }
   const takenRooms = new Set<string>()
   const meet = (key: string, kind: Meeting['kind'], owner: string, ids: string[]) => {
@@ -78,8 +94,9 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
     takenRooms.add(roomId)
     const table = roomPlan(roomId)?.table
     if (!table) return
+    const seats = kind === 'handoff' ? handoffSeats(ids[0], ids[1], roomId, table) : undefined
     ids.forEach((id, i) => {
-      spot[id] = roomId === MEETING_ROOM ? { ...table.chairs[i], seated: true } : sit(id, roomId, roomOf(id) === roomId, table)
+      spot[id] = seats?.[i] ?? sit(id, roomId, table)
       claimed.add(id)
     })
     meetings.push({ key, roomId, botIds: ids, kind })
@@ -98,16 +115,30 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
     if (ids.length >= 2) meet(t.id, 'with', t.bot, ids)
   }
 
-  // 5-7. The rest: gather, desk, lounge.
+  // 5-7. The rest: gather (own chair, or the next free one if a handoff borrowed it), desk, lounge.
   const gatherRoom = ctx.seatedRoomId && roomPlan(ctx.seatedRoomId)?.kind === 'wing' ? roomPlan(ctx.seatedRoomId) : undefined
+  const gatherTable = gatherRoom?.table
+  // Idle bots spread over the sofa groups: each coffee table's first seat in turn, then each one's second, and so on.
+  const coffee = layout.furniture.filter((f) => f.kind === 'coffee-table').map((f) => [(f.rect.minX + f.rect.maxX) / 2, (f.rect.minZ + f.rect.maxZ) / 2])
+  const away = (seat: Seat, k: number) => Math.hypot(seat.pos[0] - coffee[k][0], seat.pos[2] - coffee[k][1])
+  const inGroup = new Map<number, number>()
+  const loungeSeats = layout.lounge
+    .map((seat) => {
+      const g = coffee.reduce((best, _, k) => (away(seat, k) < away(seat, best) ? k : best), 0)
+      const k = inGroup.get(g) ?? 0
+      inGroup.set(g, k + 1)
+      return { seat, g, k }
+    })
+    .sort((a, b) => a.k - b.k || a.g - b.g)
+    .map((x) => x.seat)
   let lounge = 0
   for (const b of bots) {
     if (claimed.has(b.id)) continue
     const s = status.get(b.id)
-    const chair = gatherRoom?.table?.chairs[chairIndex.get(b.id)!]
-    if (s === 'idle' && gatherRoom && roomOf(b.id) === gatherRoom.id && chair) spot[b.id] = { ...chair, seated: true }
+    const chair = gatherRoom && gatherTable && [ownChair(b.id, gatherRoom.id, gatherTable), ...gatherTable.chairs, ...gatherTable.guestChairs].find(isFree)
+    if (s === 'idle' && gatherRoom && roomOf(b.id) === gatherRoom.id && chair) spot[b.id] = take(chair, true)
     else if (s !== 'idle' && layout.desks[b.id]) spot[b.id] = { ...layout.desks[b.id], seated: true }
-    else spot[b.id] = { ...layout.lounge[Math.min(lounge++, layout.lounge.length - 1)], seated: true }
+    else spot[b.id] = { ...loungeSeats[Math.min(lounge++, loungeSeats.length - 1)], seated: true }
   }
   return { spot, meetings }
 }

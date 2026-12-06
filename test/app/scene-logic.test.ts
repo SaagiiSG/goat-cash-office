@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotState, Task } from '@shared/protocol'
 import { layoutKey } from '@/scene/building/useLayout'
 import { freshHandoffs } from '@/scene/motion/placement'
+import { FADE_MS, useFadedLayout } from '@/scene/useFadedLayout'
 
 const NOW = 1_000_000
 const done = (id: string, bot: string, to: string, updatedAt = NOW): Task => ({ id, bot, title: id, status: 'done', startedAt: updatedAt - 1000, updatedAt, handoffTo: to })
@@ -41,5 +43,34 @@ describe('layoutKey', () => {
   it('stays the same when only status, task or arrival changes', () => {
     const busy = bots.map((b) => ({ ...b, status: 'working' as const, taskId: 't', updatedAt: NOW + 5, arrived: false }))
     expect(layoutKey(busy)).toBe(layoutKey(bots))
+  })
+})
+
+describe('useFadedLayout', () => {
+  afterEach(() => vi.useRealTimers())
+  const A = { id: 'a' }
+  const B = { id: 'b' }
+
+  it('covers the scene, swaps the layout, then uncovers it', () => {
+    vi.useFakeTimers()
+    const { result, rerender } = renderHook(({ next, reduced }) => useFadedLayout(next, reduced), { initialProps: { next: A, reduced: false } })
+    expect(result.current).toEqual({ layout: A, fading: false })
+    rerender({ next: B, reduced: false })
+    expect(result.current).toEqual({ layout: A, fading: true })
+    act(() => void vi.advanceTimersByTime(FADE_MS))
+    expect(result.current).toEqual({ layout: B, fading: false })
+  })
+
+  it('cuts with reduced motion, and a fade cut short by reduced motion does not stay covered', () => {
+    vi.useFakeTimers()
+    const { result, rerender } = renderHook(({ next, reduced }) => useFadedLayout(next, reduced), { initialProps: { next: A, reduced: true } })
+    rerender({ next: B, reduced: true })
+    expect(result.current).toEqual({ layout: B, fading: false })
+    rerender({ next: A, reduced: false })
+    expect(result.current.fading).toBe(true)
+    rerender({ next: A, reduced: true }) // reduced motion switches on mid-fade
+    expect(result.current).toEqual({ layout: A, fading: false })
+    act(() => void vi.advanceTimersByTime(FADE_MS * 4))
+    expect(result.current).toEqual({ layout: A, fading: false })
   })
 })
