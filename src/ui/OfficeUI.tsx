@@ -98,6 +98,12 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const sitAt = (id: string) => {
     if (!film && seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
   }
+  // The panel's "sit" only ever sits; on a phone its sheet covers the seat view, so it closes.
+  const sitFromPanel = (id: string) => {
+    if (film || !seatable(id)) return
+    setSeatRoomId(id)
+    if (phone) setChatBot(null)
+  }
   const startFilm = useCallback(() => {
     setFilm(true)
     setSeatRoomId(null)
@@ -163,7 +169,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const insets = phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: edge, right: aside ? 372 : edge, top: 72, bottom: 108 } : { left: 0, right: 0, top: 72, bottom: 0 }
   const fade = !showPanels && 'pointer-events-none opacity-0'
   // R24: no removing while a simulation runs; its bots may share a real bot's id.
-  const botPanel = chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={api.simulated ? undefined : removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
+  const botPanel = chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitFromPanel} onRemove={api.simulated ? undefined : removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground">
       <div className={cn('absolute inset-0 isolate transition-[clip-path] duration-500 ease-out', film && '[clip-path:inset(0_calc(50%-28.125vh)_0_calc(50%-28.125vh))]')}>

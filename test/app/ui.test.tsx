@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -367,6 +367,21 @@ describe('OfficeUI', () => {
       expect(within(sheet).getByRole('region', { name: 'Offer' })).toBeInTheDocument()
       expectBottomSheetHeight(sheet, 'h-[92dvh]')
     })
+
+    it('sitting with the team from the bot sheet closes the sheet, so the seat view shows', async () => {
+      webgl.on = true
+      try {
+        render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+        const scene = await screen.findByTestId('scene')
+        await userEvent.click(screen.getByRole('tab', { name: 'Баг' }))
+        await userEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: /Судлаач/ }))
+        await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Багтай суух' }))
+        expect(scene.dataset.seat).toBe('wing:зах зээл')
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      } finally {
+        webgl.on = false
+      }
+    })
   })
 
   describe('removing a bot from its panel', () => {
@@ -473,6 +488,15 @@ describe('OfficeUI', () => {
       await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
       await userEvent.click(within(screen.getByRole('region', { name: 'Судлаач' })).getByRole('button', { name: 'Багтай суух' }))
       expect(scene.dataset.seat).toBe('wing:зах зээл')
+    })
+
+    it("the panel's sit button never stands a seated member up", async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await sitAtZar()
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Креатив/ }))
+      await userEvent.click(within(screen.getByRole('region', { name: 'Креатив' })).getByRole('button', { name: 'Багтай суух' }))
+      expect(scene.dataset.seat).toBe('wing:зар')
+      expect(screen.getByRole('region', { name: 'Креатив' })).toBeInTheDocument() // on a desktop the panel stays beside the seat view
     })
 
     it('seat view ends when the seated team leaves the office', async () => {
