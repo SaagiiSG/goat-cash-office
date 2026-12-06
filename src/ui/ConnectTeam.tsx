@@ -72,14 +72,19 @@ export function ConnectTeam({ snapshot, onStart }: { snapshot: Snapshot; onStart
             </Button>
           ) : (
             <div className="mt-3 flex items-center gap-2 rounded-xl bg-secondary/60 py-1.5 pr-1.5 pl-3">
-              <span className="min-w-0 flex-1 text-sm font-medium select-all [overflow-wrap:anywhere]">{shown}</span>
+              {/* a hand copy (Cmd+C) counts as the click too, so the retry still comes 5 minutes later */}
+              <span onCopy={() => void onStart().catch(() => {})} className="min-w-0 flex-1 text-sm font-medium select-all [overflow-wrap:anywhere]">
+                {shown}
+              </span>
               <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={() => ask(shown)}>
                 {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
                 {copied ? mn.connect.copied : mn.connect.copy}
               </Button>
             </div>
           )}
-          <p className="mt-6 text-xs font-medium text-muted-foreground tabular-nums">{mn.connect.count(done, roles.length)}</p>
+          <p role="status" className="mt-6 text-xs font-medium text-muted-foreground tabular-nums">
+            {mn.connect.count(done, roles.length)}
+          </p>
           <ul className="mt-2 space-y-1">
             {roles.map(({ id, connected }) => {
               const name = botInfo(id, snapshot.bots.find((b) => b.id === id)).nameMn

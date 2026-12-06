@@ -164,11 +164,8 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   // Setup comes in order: connect the GOAT team first (not while a simulation plays), then any card facts still missing.
   const connecting = !api.simulated && connectRoles(snapshot).some((r) => !r.connected)
   const onboarding = snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0
-  const setup = connecting ? (
-    <ConnectTeam snapshot={snapshot} onStart={api.startConnect} />
-  ) : onboarding ? (
-    <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
-  ) : null
+  const connectStep = connecting ? <ConnectTeam snapshot={snapshot} onStart={api.startConnect} /> : null
+  const setup = connectStep ?? (onboarding ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : null)
   const aside = chatBot !== null || setup !== null
   // The free area the overview frames: between the rail and the panel (or a margin as wide as the rail), under the top
   // bar, above the message box and the done handle. It doesn't follow the waiting stack, so a bot starting to wait never
@@ -253,7 +250,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           onOpenBot={(id) => setChatBot(id)}
           onOpenTask={openTask}
           onSend={sendAndOpen}
-          top={setup ?? undefined}
+          // On a phone the connect step is a tab, so waiting questions and done work stay one tap away.
+          connect={connectStep ?? undefined}
+          top={connectStep ? undefined : (setup ?? undefined)}
         />
       )}
       {phone && (

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILT_IN } from '@shared/bots'
 import type { BotState, Card, Snapshot } from '@shared/protocol'
@@ -77,7 +78,7 @@ describe('connectRoles', () => {
 describe('ConnectTeam', () => {
   it('counts N/M and shows one row per role, connected or waiting', () => {
     render(<ConnectTeam snapshot={office(FOUR)} onStart={vi.fn(async () => {})} />)
-    expect(screen.getByText('4/7 холбогдсон')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('4/7 холбогдсон') // a live region, so screen readers hear arrivals
     expect(rows()).toHaveLength(7)
     for (const name of ['Удирдагч', 'Дасгалжуулагч', 'Судлаач', 'Offer']) expect(within(rowOf(name)).getByText('Холбогдсон')).toBeInTheDocument()
     for (const name of ['Креатив', 'Зар байршуулагч', 'Шинжээч']) expect(within(rowOf(name)).getByText('Хүлээж байна')).toBeInTheDocument()
@@ -162,6 +163,13 @@ describe('ConnectTeam', () => {
       expect(screen.getByRole('button', { name: 'Хуулсан' })).toBeInTheDocument()
     })
 
+    it('starts the 5 minutes when the member copies the trigger by hand', () => {
+      const onStart = vi.fn(() => Promise.reject(new Error('offline')))
+      render(<ConnectTeam snapshot={office([], {}, null)} onStart={onStart} />)
+      fireEvent.copy(screen.getByText('Багаа оффист холбо'))
+      expect(onStart).toHaveBeenCalledTimes(1)
+    })
+
     it.each([
       ['refuses', { writeText: () => Promise.reject(new Error('denied')) }],
       ['is missing', undefined],
@@ -215,11 +223,27 @@ describe('OfficeUI and the connect step', () => {
     beforeEach(() => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} })))
     afterEach(() => vi.unstubAllGlobals())
 
-    it("takes the sheet's top slot in place of the tabs", () => {
-      render(<OfficeUI api={fakeApi({ snapshot: office(FOUR) })} />)
+    const waitingOffice = (connected: string[]): Snapshot => {
+      const s = office(connected, { tasks: [{ id: 't-1', bot: 'coach', title: 'Төлөвлөгөө', status: 'waiting', startedAt: 0, updatedAt: 0, question: { id: 'q-1', text: 'Энэ долоо хоногт юу хийх вэ?' } }] })
+      return { ...s, bots: s.bots.map((b) => (b.id === 'coach' ? { ...b, status: 'waiting' as const } : b)) }
+    }
+
+    it('adds a first "Холбох" tab, selected, beside the team, waiting and done tabs', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: waitingOffice(FOUR) })} />)
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Холбох4/7', 'Баг', expect.stringMatching(/^Хүлээж байна/), 'Дууссан'])
+      expect(screen.getByRole('tab', { name: /Холбох/ })).toHaveAttribute('aria-selected', 'true')
       expect(connectPanel()).toBeInTheDocument()
-      expect(screen.queryByRole('tab')).toBeNull()
+      await userEvent.click(screen.getByRole('tab', { name: /Хүлээж байна/ }))
+      expect(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByText('Энэ долоо хоногт юу хийх вэ?')).toBeInTheDocument()
       expect(screen.getByPlaceholderText(/Багтаа бичих/)).toBeInTheDocument()
+    })
+
+    it('drops the tab once the last role connects, and falls back to the team tab', () => {
+      const { rerender } = render(<OfficeUI api={fakeApi({ snapshot: waitingOffice(FOUR) })} />)
+      rerender(<OfficeUI api={fakeApi({ snapshot: waitingOffice(ALL) })} />)
+      expect(screen.queryByRole('tab', { name: /Холбох/ })).toBeNull()
+      expect(connectPanel()).toBeNull()
+      expect(screen.getByRole('tab', { name: 'Баг' })).toHaveAttribute('aria-selected', 'true')
     })
   })
 })
