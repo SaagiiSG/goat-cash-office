@@ -71,12 +71,13 @@ describe('meetings', () => {
   it('two bots that each report the same task id (scoped for the second) still meet', () => {
     const bots = [...A, ...B]
     const l = layoutOf(bots)
-    const p = placeBots(snap(bots, [task('shared', 'a1', { with: ['b1'] }), task('b1:shared', 'b1', { with: ['a1'] })]), l, ctx())
+    const working = bots.map((b) => (b.id === 'a1' ? { ...b, status: 'working' as const, taskId: 'shared' } : b.id === 'b1' ? { ...b, status: 'working' as const, taskId: 'b1:shared' } : b))
+    const p = placeBots(snap(working, [task('shared', 'a1', { with: ['b1'] }), task('b1:shared', 'b1', { with: ['a1'] })]), l, ctx())
     expect(p.meetings).toHaveLength(1)
     expect(p.meetings[0]).toMatchObject({ kind: 'with', botIds: expect.arrayContaining(['a1', 'b1']) })
   })
   it('handoff beats with', () => {
-    const bots = [...A.map((b) => ({ ...b, status: 'working' as const })), ...B]
+    const bots = [...A.map((b) => ({ ...b, status: 'working' as const, taskId: 't1' })), ...B]
     const l = layoutOf(bots)
     const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['a2', 'b1'] })]), l, ctx({ handoffs: [{ key: 'h', from: 'a1', to: 'a2' }] }))
     expect(p.meetings.map((m) => [m.key, m.kind, m.botIds])).toEqual([['h', 'handoff', ['a1', 'a2']]])
@@ -88,7 +89,7 @@ describe('meetings', () => {
     expect(p.meetings).toEqual([])
   })
   it('same-team meeting sits at the wing table', () => {
-    const bots = A.map((b) => ({ ...b, status: 'working' as const }))
+    const bots = A.map((b) => ({ ...b, status: 'working' as const, taskId: 't1' }))
     const l = layoutOf(bots)
     const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['a2', 'a3'] })]), l, ctx())
     const w = room(l, l.roomOfTeam[teamKey('Алфа')])
@@ -96,14 +97,14 @@ describe('meetings', () => {
     for (const id of ['a1', 'a2', 'a3']) expect(isAt(p.spot[id], w.table!.chairs)).toBe(true)
   })
   it('cross-team meeting uses the meeting room', () => {
-    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const }))
+    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const, taskId: 't1' }))
     const l = layoutOf(bots)
     const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['b1'] })]), l, ctx())
     expect(p.meetings[0].roomId).toBe('meeting')
     for (const id of ['a1', 'b1']) expect(isAt(p.spot[id], room(l, 'meeting').table!.chairs)).toBe(true)
   })
   it('a second cross-team meeting goes to the owner table, extra guests standing', () => {
-    const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа'), bot('b1', 'Бета'), bot('b2', 'Бета'), bot('c1', 'Гама'), bot('c2', 'Гама'), bot('c3', 'Гама'), bot('c4', 'Гама')]
+    const bots = [bot('a1', 'Алфа', { status: 'working', taskId: 't1' }), bot('a2', 'Алфа'), bot('b1', 'Бета'), bot('b2', 'Бета'), bot('c1', 'Гама', { status: 'working', taskId: 't2' }), bot('c2', 'Гама'), bot('c3', 'Гама'), bot('c4', 'Гама')]
     const l = layoutOf(bots)
     const tasks = [task('t1', 'a1', { with: ['b1'], updatedAt: NOW }), task('t2', 'c1', { with: ['a2', 'b2', 'c2', 'c3'], updatedAt: NOW - 5 })]
     const p = placeBots(snap(bots, tasks), l, ctx())
@@ -116,7 +117,7 @@ describe('meetings', () => {
     expect(p.spot.c3.seated).toBe(true)
   })
   it('guests beyond the guest chairs stand', () => {
-    const bots = [bot('a1', 'Алфа'), bot('b1', 'Бета'), bot('b2', 'Бета'), bot('c1', 'Гама'), bot('c2', 'Гама'), bot('d1', 'Дельта'), bot('d2', 'Дельта'), bot('d3', 'Дельта')]
+    const bots = [bot('a1', 'Алфа', { status: 'working', taskId: 't1' }), bot('b1', 'Бета'), bot('b2', 'Бета'), bot('c1', 'Гама', { status: 'working', taskId: 't2' }), bot('c2', 'Гама'), bot('d1', 'Дельта'), bot('d2', 'Дельта'), bot('d3', 'Дельта')]
     const l = layoutOf(bots)
     const tasks = [task('t1', 'a1', { with: ['b1'], updatedAt: NOW }), task('t2', 'c1', { with: ['b2', 'd1', 'd2', 'd3'], updatedAt: NOW - 5 })]
     const p = placeBots(snap(bots, tasks), l, ctx())
@@ -126,7 +127,7 @@ describe('meetings', () => {
     expect(standing.every((id) => !p.spot[id].seated)).toBe(true)
   })
   it('two active with tasks: the newest wins the shared bot', () => {
-    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const }))
+    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const, taskId: b.id === 'a1' ? 'old' : 'new' }))
     const l = layoutOf(bots)
     const tasks = [task('old', 'a1', { with: ['b1'], updatedAt: NOW - 10 }), task('new', 'b2', { with: ['b1', 'a3'], updatedAt: NOW })]
     const p = placeBots(snap(bots, tasks), l, ctx())
@@ -135,18 +136,30 @@ describe('meetings', () => {
     expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
   })
   it('unknown, not-arrived and waiting bots in with are skipped; a lone owner just works', () => {
-    const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа', { arrived: false }), bot('a3', 'Алфа', { status: 'waiting' })]
+    const bots = [bot('a1', 'Алфа', { status: 'working', taskId: 't1' }), bot('a2', 'Алфа', { arrived: false }), bot('a3', 'Алфа', { status: 'waiting' })]
     const l = layoutOf(bots)
     const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['a2', 'zz', 'a3', 'a1'] })]), l, ctx())
     expect(p.meetings).toEqual([])
     expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
   })
   it('stale, done and error tasks hold no meeting', () => {
-    const bots = A.map((b) => ({ ...b, status: 'working' as const }))
+    const bots = A.map((b) => ({ ...b, status: 'working' as const, taskId: 't1' }))
     const l = layoutOf(bots)
     const stale = bots.map((b) => (b.id === 'a1' ? { ...b, updatedAt: NOW - 700_000 } : b))
     expect(placeBots(snap(stale, [task('t1', 'a1', { with: ['a2'] })]), l, ctx()).meetings).toEqual([])
     expect(placeBots(snap(bots, [task('t1', 'a1', { status: 'done', with: ['a2'] }), task('t2', 'a1', { status: 'error', with: ['a2'] })]), l, ctx()).meetings).toEqual([])
+  })
+  it('an active with task whose owner went idle, errored or moved to another task holds no meeting', () => {
+    // a bot that forgets `done` leaves its task active; only its own status and task id say it stopped
+    const l = layoutOf(A)
+    const tasks = [task('t1', 'a1', { with: ['a2'] })]
+    const owner = (over: Partial<BotState>) => A.map((b) => (b.id === 'a1' ? { ...b, ...over } : b))
+    expect(placeBots(snap(owner({ status: 'working', taskId: 't1' }), tasks), l, ctx()).meetings).toHaveLength(1)
+    for (const over of [{ status: 'idle', taskId: 't1' }, { status: 'error', taskId: 't1' }, { status: 'working', taskId: 't9' }] as const) {
+      const p = placeBots(snap(owner(over), tasks), l, ctx())
+      expect(p.meetings, JSON.stringify(over)).toEqual([])
+      expect(isAt(p.spot.a2, room(l, l.roomOfTeam[teamKey('Алфа')]).table!.chairs), JSON.stringify(over)).toBe(false) // nor is the partner
+    }
   })
 })
 

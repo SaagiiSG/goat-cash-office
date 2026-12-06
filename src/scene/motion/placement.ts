@@ -119,11 +119,12 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
   for (const h of ctx.handoffs) {
     if (h.from !== h.to && free(h.from) && free(h.to)) meet(h.key, 'handoff', h.from, [h.from, h.to])
   }
-  // 4. Working-with: newest active task first; a bot sits in the newest task that lists it.
+  // 4. Working-with: newest active task first; a bot sits in the newest task that lists it. Only while the owner still works
+  // on that task: bots often forget `done`, and idle, error or a newer task leaves the old one active.
   const tasks = snapshot.tasks.filter((t) => t.status === 'active' && t.with?.length).map((t, i) => ({ t, i }))
   tasks.sort((a, b) => b.t.updatedAt - a.t.updatedAt || a.i - b.i)
   for (const { t } of tasks) {
-    if (!free(t.bot) || status.get(t.bot) === 'stale') continue
+    if (!free(t.bot) || status.get(t.bot) !== 'working' || byId.get(t.bot)!.taskId !== t.id) continue
     const ids = [t.bot, ...new Set((t.with ?? []).filter((id) => id !== t.bot && free(id)))]
     if (ids.length >= 2) meet(t.id, 'with', t.bot, ids)
   }
