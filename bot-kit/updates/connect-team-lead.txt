@@ -1,6 +1,8 @@
 Paste this into your Lead's Grok chat (the Lead is the bot that runs goat-office-setup).
 
-Lead: add the section below to your goat-office-setup skill, exactly as written, under the heading "## Connect the team
+Lead: add the section below to your goat-office-setup skill, exactly as written, under the heading "## Connect the team". If you cannot edit the skill, keep it as standing instructions instead. Also add the phrase "Багаа оффист холбо" to the skill's description. Then reply "added" and do nothing else yet. Never print any token or password.
+
+## Connect the team
 
 Use this when the member's message is `Багаа оффист холбо` (the office button types it in) or
 `Багаа оффист холбо: <office id>` (a retry for one role, for example `Багаа оффист холбо: researcher`). It connects

@@ -148,5 +148,16 @@ describe('bot kit', () => {
       expect(script).not.toMatch(/асуултад хариулахад bot-ууд/)
       expect(script.indexOf('нэвтэрнэ')).toBeLessThan(script.indexOf('Бүх bot-оо холбох'))
     })
+
+    it('fix round 2: the update file keeps its preamble and carries the setup section verbatim', () => {
+      const lines = updateFile!.split('\n')
+      expect(lines).toContain('## Connect the team')
+      expect(updateFile).toContain('under the heading "## Connect the team".')
+      expect(updateFile).toContain('keep it as standing instructions instead')
+      expect(updateFile).toContain('Then reply "added" and do nothing else yet.')
+      expect(updateFile).toContain('Never print any token or password.')
+      const sec = section(setupSkill, '## Connect the team', '\n## ').trim()
+      expect(updateFile).toContain(sec)
+    })
   })
 })
