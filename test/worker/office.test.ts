@@ -136,6 +136,14 @@ describe('two bots on the same task id', () => {
     expect(s.tasks.find((t) => t.id === 'creative:shared')?.step).toBe('алхам 2')
     expect(s.tasks.find((t) => t.id === 'shared')?.bot).toBe('researcher')
   })
+  it('updates the scoped task when the second bot reports its scoped id, without scoping it again', async () => {
+    await start()
+    await report({ bot: 'creative', kind: 'done', task: 'creative:shared', result: 'B дүн' })
+    const s = await snapshot()
+    expect(s.tasks.find((t) => t.id === 'creative:shared')).toMatchObject({ bot: 'creative', status: 'done', result: 'B дүн' })
+    expect(s.tasks.some((t) => t.id === 'creative:creative:shared')).toBe(false)
+    expect(s.tasks.filter((t) => t.id.endsWith(':shared'))).toHaveLength(1)
+  })
 })
 
 describe('a handoff to a bot that is not in the office', () => {
