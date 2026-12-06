@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { accentFor } from '@shared/bots'
@@ -41,7 +42,7 @@ const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
   simulated: false,
   send: vi.fn(async () => {}),
   retry: vi.fn(async () => {}),
-  removeBot: vi.fn(async () => {}),
+  removeBot: vi.fn(async () => true),
   saveFacts: vi.fn(async () => {}),
   startOnboarding: vi.fn(async () => {}),
   login: vi.fn(async () => 'ok' as const),
@@ -223,16 +224,31 @@ describe('OfficeUI', () => {
     expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
   })
 
-  it('removes a bot from its panel after the confirm, then closes the panel', async () => {
-    const removeBot = vi.fn(async () => {})
-    const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
-    const bots = [...base.bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
-    render(<OfficeUI api={fakeApi({ removeBot, snapshot: { ...base, bots } })} />)
-    await userEvent.keyboard('{Meta>}8{/Meta}') // the team list shows built-in bots only until the roster rail
-    await userEvent.click(screen.getByRole('button', { name: 'Оффисоос хасах' }))
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Хасах' }))
-    expect(removeBot).toHaveBeenCalledWith('sales')
-    expect(screen.queryByRole('region', { name: 'Борлуулагч' })).toBeNull()
+  describe('removing a bot from its panel', () => {
+    const removeSales = async (ok: boolean) => {
+      const removeBot = vi.fn(async () => ok)
+      const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
+      const bots = [...base.bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
+      render(<OfficeUI api={fakeApi({ removeBot, snapshot: { ...base, bots } })} />)
+      await userEvent.keyboard('{Meta>}8{/Meta}') // the team list shows built-in bots only until the roster rail
+      await userEvent.click(screen.getByRole('button', { name: 'Оффисоос хасах' }))
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Хасах' }))
+      expect(removeBot).toHaveBeenCalledWith('sales')
+    }
+
+    it('closes the panel once the office has removed the bot', async () => {
+      const error = vi.spyOn(toast, 'error')
+      await removeSales(true)
+      expect(screen.queryByRole('region', { name: 'Борлуулагч' })).toBeNull()
+      expect(error).not.toHaveBeenCalled()
+    })
+
+    it('keeps the panel open and says so when the removal fails', async () => {
+      const error = vi.spyOn(toast, 'error').mockReturnValue(0)
+      await removeSales(false)
+      expect(screen.getByRole('region', { name: 'Борлуулагч' })).toBeInTheDocument()
+      expect(error).toHaveBeenCalledWith('Ботыг хасаж чадсангүй. Дахин оролдоно уу.')
+    })
   })
 
   it('shows how many bots wait in the tab title', () => {

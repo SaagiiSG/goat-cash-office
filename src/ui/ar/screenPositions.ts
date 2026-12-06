@@ -10,21 +10,24 @@ export interface ScreenPoint {
 }
 
 export const SCREEN_HZ = 30 // the scene writes at most this often
-/** A tag's declutter result: 0 on its bot, n > 0 lifted n px clear of a neighbour, DOT shrunk to its status dot, HIDE gone. */
-export const DOT = -1
-export const HIDE = -2
+/**
+ * A tag's place from declutter, as one number so a tag re-renders only when it changes: n ≥ 0 its pill, lifted n px
+ * clear of a neighbour; n < 0 just its status dot, lifted -1 - n px. The mapping is its own inverse: dotLift(lift) is
+ * the place of a dot lifted that far.
+ */
+export const dotLift = (place: number): number => -1 - place
 
 let points: ReadonlyMap<string, ScreenPoint> = new Map()
-let lifts: Readonly<Record<string, number>> = {}
+let places: Readonly<Record<string, number>> = {}
 const listeners = new Set<() => void>()
 
 /** Where every bot's tag sits on screen. The scene writes; overlays read without re-rendering the scene. */
 export const screenPositions = {
   get: (id: string): ScreenPoint | undefined => points.get(id),
-  lift: (id: string): number => lifts[id] ?? 0,
-  write(next: ReadonlyMap<string, ScreenPoint>, nextLifts: Readonly<Record<string, number>>) {
+  place: (id: string): number => places[id] ?? 0,
+  write(next: ReadonlyMap<string, ScreenPoint>, nextPlaces: Readonly<Record<string, number>>) {
     points = next
-    lifts = nextLifts
+    places = nextPlaces
     for (const f of listeners) f()
   },
   subscribe(f: () => void): () => void {
@@ -33,14 +36,15 @@ export const screenPositions = {
   },
 }
 
-/** A tag's lift; re-renders only when it changes. */
-export const useTagLift = (id: string): number => useSyncExternalStore(screenPositions.subscribe, () => screenPositions.lift(id))
+/** A tag's place (see dotLift); re-renders only when it changes. */
+export const useTagPlace = (id: string): number => useSyncExternalStore(screenPositions.subscribe, () => screenPositions.place(id))
 
 // Declutter (spec §9 leaves it to the builder): tags claim screen space by rank, nearest first. A tag that would cover
 // a claimed one climbs up to its rank's number of tag heights; urgent ones stay full even if still covered, the rest
-// shrink to their status dot (name on hover, and in the roster), or hide when the dot would sit on a name. Far zoom
-// crowds tags, so idle ones go first.
+// shrink to their status dot (name on hover, and in the roster), which climbs over any name it would cover; dots may
+// share space with each other. Every bot keeps a tag; far zoom crowds them, so idle names go first.
 export const TAG_H = 24
+const DOT_SIZE = 18 // the dot-only pill: an 8 px dot, 4 px padding, 1 px border
 const GAP = 2
 const LIFTS = [8, 8, 8, 2, 1] // per rank: open, waiting, error, working, idle
 
@@ -60,23 +64,29 @@ export interface TagBox {
   depth: number
 }
 
+type Box = { l: number; r: number; t: number; b: number }
+
+/** Where a tag at this place sits on screen. */
+export function placedBox(tag: Pick<TagBox, 'x' | 'y' | 'w'>, place: number): Box {
+  const [w, h, lift] = place < 0 ? [DOT_SIZE, DOT_SIZE, dotLift(place)] : [tag.w, TAG_H, place]
+  return { l: tag.x - w / 2, r: tag.x + w / 2, t: tag.y - h - lift, b: tag.y - lift }
+}
+
 export function declutter(tags: TagBox[]): Record<string, number> {
-  const claimed: { l: number; r: number; t: number; b: number }[] = []
+  const claimed: (Box & { dot: boolean })[] = []
   const out: Record<string, number> = {}
+  const hit = (me: Box, dot = false) => claimed.find((c) => !(dot && c.dot) && me.l < c.r + GAP && c.l < me.r + GAP && me.t < c.b + GAP && c.t < me.b + GAP)
   for (const tag of [...tags].sort((a, b) => a.rank - b.rank || a.depth - b.depth)) {
-    const box = (lift: number) => ({ l: tag.x - tag.w / 2, r: tag.x + tag.w / 2, t: tag.y - TAG_H - lift, b: tag.y - lift })
-    const covers = (lift: number, me = box(lift)) => {
-      return claimed.some((c) => me.l < c.r + GAP && c.l < me.r + GAP && me.t < c.b + GAP && c.t < me.b + GAP)
-    }
     let step = 0
-    while (covers(step * (TAG_H + GAP)) && step < LIFTS[tag.rank]) step++
-    const lift = step * (TAG_H + GAP)
-    if (tag.rank >= 3 && covers(lift)) {
-      out[tag.id] = covers(0, { l: tag.x - 6, r: tag.x + 6, t: tag.y - 12, b: tag.y }) ? HIDE : DOT
-      continue
+    while (hit(placedBox(tag, step * (TAG_H + GAP))) && step < LIFTS[tag.rank]) step++
+    let place = step * (TAG_H + GAP)
+    if (tag.rank >= 3 && hit(placedBox(tag, place))) {
+      // the dot climbs just over each tag it would cover, so it never sits on a name
+      place = dotLift(0)
+      for (let c = hit(placedBox(tag, place), true); c; c = hit(placedBox(tag, place), true)) place = dotLift(tag.y - c.t + GAP)
     }
-    claimed.push(box(lift))
-    out[tag.id] = lift
+    claimed.push({ ...placedBox(tag, place), dot: place < 0 })
+    out[tag.id] = place
   }
   return out
 }

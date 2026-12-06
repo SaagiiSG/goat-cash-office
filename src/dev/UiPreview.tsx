@@ -34,7 +34,7 @@ export function UiPreview() {
         setSnapshot((s) => applyEvent(s, { type: 'message', message: msg }))
       },
       retry: async () => {},
-      removeBot: async () => {},
+      removeBot: async (id) => (setSnapshot((s) => applyEvent(s, { type: 'bot-removed', id })), true),
       saveFacts: async () => {},
       startOnboarding: async () => {},
       login: async () => 'wrong',

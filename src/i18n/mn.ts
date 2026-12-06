@@ -65,6 +65,7 @@ export const mn = {
     removeTitle: 'Оффисоос хасах уу?',
     removeBody: (name: string) => `${name} оффисоос гарна. Дахин тайлан илгээвэл буцаж орж ирнэ.`,
     removeConfirm: 'Хасах',
+    removeFailed: 'Ботыг хасаж чадсангүй. Дахин оролдоно уу.',
     cancel: 'Болих',
   },
   ar: { waiting: 'хүлээж байна' },

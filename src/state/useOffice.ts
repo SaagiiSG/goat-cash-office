@@ -11,7 +11,8 @@ export interface OfficeApi {
   simulated: boolean
   send(bot: BotId | 'team', text: string, replyTo?: string): Promise<void>
   retry(id: string): Promise<void>
-  removeBot(id: string): Promise<void>
+  /** true once the office has removed the bot; false on a refused request or a network error. */
+  removeBot(id: string): Promise<boolean>
   saveFacts(f: Partial<Card>): Promise<void>
   startOnboarding(): Promise<void>
   login(password: string): Promise<'ok' | 'wrong' | 'locked'>
@@ -63,8 +64,9 @@ export function useOffice(): OfficeApi {
   }, [apply])
 
   const removeBot = useCallback(async (id: string) => {
-    const res = await fetch(`/api/bots/${encodeURIComponent(id)}`, { method: 'DELETE' })
-    if (res.ok) apply({ type: 'bot-removed', id })
+    const res = await fetch(`/api/bots/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null)
+    if (res?.ok) apply({ type: 'bot-removed', id })
+    return !!res?.ok
   }, [apply])
 
   const saveFacts = useCallback(async (facts: Partial<Card>) => {

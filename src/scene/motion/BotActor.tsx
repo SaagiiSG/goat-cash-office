@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { botInfo } from '@shared/bots'
 import type { BotId, BotState } from '@shared/protocol'
 import { BotTag } from '@/ui/ar/BotTag'
+import { rankOf } from '@/ui/ar/screenPositions'
 import { BOT_SCALE, HelmetBot, type DisplayStatus } from '../bot/HelmetBot'
 import type { Quality } from '../bot/materials'
 import type { Seat, Vec3 } from '../building/layout'
@@ -88,6 +89,8 @@ export function BotActor({ bot, display, spot, planner, quality, reducedMotion, 
   })
 
   const info = useMemo(() => botInfo(bot.id, bot), [bot])
+  // one z band per declutter rank, nearest on top within it: a tag paints over the tags it pushed aside, and their stems
+  const band = 4 - rankOf(display, !!selected)
   return (
     <group ref={group}>
       <group scale={BOT_SCALE}>
@@ -116,7 +119,7 @@ export function BotActor({ bot, display, spot, planner, quality, reducedMotion, 
       </group>
       <group ref={anchor} position-y={spot.seated && !walking ? TAG_Y.seated : TAG_Y.standing}>
         {(bot.arrived || walking) && (
-          <Html portal={tagLayer} zIndexRange={[16777271, 1000]} style={{ pointerEvents: 'none' }}>
+          <Html portal={tagLayer} zIndexRange={[(band + 1) * 3_000_000, band * 3_000_000 + 1000]} style={{ pointerEvents: 'none' }}>
             <BotTag id={bot.id} name={info.nameMn} status={display} lastText={bot.lastText} selected={selected} hover={hover} onClick={() => onClick(bot.id)} />
           </Html>
         )}

@@ -8,7 +8,7 @@ import { teamsOf } from '@/state/derive'
 import { emptySnapshot } from '@/state/reducer'
 import { BotTag } from '@/ui/ar/BotTag'
 import { RoomLabel } from '@/ui/ar/RoomLabel'
-import { DOT, HIDE, TAG_H, declutter, tetherPath, type TagBox } from '@/ui/ar/screenPositions'
+import { TAG_H, declutter, placedBox, tetherPath, type TagBox } from '@/ui/ar/screenPositions'
 import { BotPanel, type BotPanelProps } from '@/ui/BotPanel'
 
 const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true }
@@ -78,6 +78,14 @@ describe('BotPanel', () => {
     panel({ snapshot: withStatus(office({ tasks: [task] }), 'researcher', { status: 'working', taskId: 't-2', updatedAt: 0 }), bot: 'researcher' })
     expect(screen.getByText('Өрсөлдөгчдийн үнэ')).toBeInTheDocument()
     expect(screen.getByText(/алхам 2\/4/)).toBeInTheDocument()
+    expect(screen.queryByText(/юу хийлгэхээ бичээрэй/)).toBeNull() // no empty-thread hint under a task
+  })
+
+  it('shows a waiting question once, not again as a thread step', () => {
+    const q = 'Үнийг өөрчлөх үү?'
+    const snapshot = withStatus(office({ tasks: [waitingTask({ id: 'q-1', text: q, options: ['A'] })], feed: [{ id: 1, at: 1, bot: 'offer', kind: 'waiting', text: q }] }), 'offer', { status: 'waiting' })
+    panel({ snapshot, bot: 'offer' })
+    expect(screen.getAllByText(q)).toHaveLength(1)
   })
 
   it('sends the message box through onTalk', async () => {
@@ -173,14 +181,30 @@ describe('declutter', () => {
     expect(declutter([tag('far', 120, 4, 0.9), tag('near', 100, 4, 0.3)])).toEqual({ near: 0, far: TAG_H + 2 })
   })
 
-  it('shrinks a crowded idle tag to its dot, and hides the dot where it would sit on a name', () => {
-    expect(declutter([tag('a', 100, 4, 0.1), tag('b', 110, 4, 0.2), tag('c', 170, 4, 0.3)]).c).toBe(DOT)
-    expect(declutter([tag('a', 100, 4, 0.1), tag('b', 110, 4, 0.2), tag('c', 120, 4, 0.3)]).c).toBe(HIDE)
+  const overlap = (a: ReturnType<typeof placedBox>, b: ReturnType<typeof placedBox>) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b
+  /** Every name still shown is clear of every other tag and dot. */
+  const namesClear = (tags: TagBox[], out: Record<string, number>) =>
+    tags.every((a) => out[a.id] < 0 || tags.every((b) => a === b || !overlap(placedBox(a, out[a.id]), placedBox(b, out[b.id]))))
+
+  it('shrinks a crowded idle tag to its dot and lifts the dot clear of the names', () => {
+    const tags = [tag('a', 100, 4, 0.1), tag('b', 110, 4, 0.2), tag('c', 120, 4, 0.3)]
+    const out = declutter(tags)
+    expect(out.c).toBeLessThan(0)
+    expect(namesClear(tags, out)).toBe(true)
+  })
+
+  it('gives every bot a tag in a crowded lounge, and no tag or dot covers a name that shows', () => {
+    const tags = Array.from({ length: 20 }, (_, i) => ({ ...tag(`b${i}`, 100 + (i % 5) * 25, i < 2 ? 1 : i < 4 ? 3 : 4, i / 20), y: 400 + Math.floor(i / 5) * 20 }))
+    const out = declutter(tags)
+    expect(Object.keys(out)).toHaveLength(20)
+    expect(out.b0).toBeGreaterThanOrEqual(0) // the waiting ones keep their names
+    expect(out.b1).toBeGreaterThanOrEqual(0)
+    expect(namesClear(tags, out)).toBe(true)
   })
 
   it('never hides a waiting or error tag: it lifts clear, and idle neighbours shrink', () => {
     const out = declutter([tag('idle', 100, 4, 0.1), tag('wait', 110, 1, 0.9), tag('err', 105, 2, 0.5)])
-    expect(out.idle).toBe(HIDE)
+    expect(out.idle).toBeLessThan(0)
     expect(out.wait).toBe(0)
     expect(out.err).toBeGreaterThan(0)
   })
@@ -205,9 +229,19 @@ describe('tags and room labels', () => {
     expect(screen.getByText(/хүлээж байна/)).toBeInTheDocument()
   })
 
-  it("shows the bot's last line on hover", () => {
-    render(<BotTag id="sales" name="Борлуулагч" status="working" lastText="5 бүтээгдэхүүн шалгаж байна" hover onClick={() => {}} />)
-    expect(screen.getByText('5 бүтээгдэхүүн шалгаж байна')).toBeVisible()
+  it("shows the bot's last line while the bot is hovered in 3D, and keeps it hidden otherwise", () => {
+    const tagWith = (hover: boolean) => <BotTag id="sales" name="Борлуулагч" status="working" lastText="5 бүтээгдэхүүн шалгаж байна" hover={hover} onClick={() => {}} />
+    const { rerender } = render(tagWith(false))
+    const bubble = () => screen.getByText('5 бүтээгдэхүүн шалгаж байна').parentElement!.className
+    expect(bubble()).toMatch(/(^| )hidden( |$)/)
+    rerender(tagWith(true))
+    expect(bubble()).not.toMatch(/(^| )hidden( |$)/)
+  })
+
+  it('keeps tags out of the Tab order (the roster and search are the keyboard paths), and shows the line on focus too', () => {
+    render(<BotTag id="sales" name="Борлуулагч" status="idle" lastText="Мессеж бэлэн" onClick={() => {}} />)
+    expect(screen.getByRole('button')).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByText('Мессеж бэлэн').parentElement!.className).toContain('group-focus-within:block')
   })
 
   it('truncates a 30-character team name in a room label and shows the bot count', () => {

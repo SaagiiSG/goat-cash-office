@@ -1,5 +1,7 @@
 import { ArrowLeft, X } from 'lucide-react'
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { botInfo } from '@shared/bots'
 import type { BotId, Task } from '@shared/protocol'
 import { Button } from '@/components/ui/button'
 import { mn } from '@/i18n/mn'
@@ -122,9 +124,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     talk(b, t)
     setChatBot(b === 'team' ? 'lead' : b)
   }, [talk])
-  const removeBot = (id: BotId) => {
-    void api.removeBot(id)
-    setChatBot(null)
+  const removeBot = async (id: BotId) => {
+    if (await api.removeBot(id)) setChatBot((cur) => (cur === id ? null : cur))
+    else toast.error(mn.panel.removeFailed)
   }
   const panelRef = useRef<HTMLElement>(null)
   const openTask = useCallback((t: Task) => (t.status === 'done' ? setReader(t) : setChatBot(t.bot)), [])
@@ -232,7 +234,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       {phone && (
         <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
           <SheetContent side="bottom" showCloseButton={false} className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl p-0">
-            <SheetTitle className="sr-only">{mn.chat.back}</SheetTitle>
+            <SheetTitle className="sr-only">{chatBot && botInfo(chatBot, snapshot.bots.find((b) => b.id === chatBot)).nameMn}</SheetTitle>
             {chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />}
           </SheetContent>
         </Sheet>

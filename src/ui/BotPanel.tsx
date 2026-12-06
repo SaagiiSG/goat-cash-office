@@ -139,7 +139,8 @@ export function BotPanel({ snapshot, bot, now, roomOfTeam, onTalk, onSit, onRemo
   const asked = new Set(snapshot.messages.filter((m) => m.from === 'member' && mine(m)).map((m) => m.id))
   const entries: Entry[] = [
     ...snapshot.messages.filter((m) => mine(m) || (m.replyTo !== undefined && asked.has(m.replyTo))).map((msg) => ({ kind: 'msg' as const, at: msg.at, msg })),
-    ...snapshot.feed.filter((f) => f.bot === bot && f.kind !== 'reply' && f.text).map((item) => ({ kind: 'step' as const, at: item.at, item })),
+    // a waiting question shows once, as its card above the thread
+    ...snapshot.feed.filter((f) => f.bot === bot && f.kind !== 'reply' && f.kind !== 'waiting' && f.text).map((item) => ({ kind: 'step' as const, at: item.at, item })),
   ].sort((a, b) => a.at - b.at)
   const lastMember = [...entries].reverse().find((e) => e.kind === 'msg' && e.msg.from === 'member')
   const awaiting = lastMember?.kind === 'msg' && lastMember.msg.state === 'sent' && !entries.some((e) => e.kind === 'msg' && e.msg.from !== 'member' && e.at > lastMember.at)
@@ -193,7 +194,7 @@ export function BotPanel({ snapshot, bot, now, roomOfTeam, onTalk, onSit, onRemo
               ))}
             </ul>
           )}
-          {entries.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{mn.chat.empty(info.nameMn)}</p>}
+          {entries.length === 0 && !task && <p className="py-6 text-center text-sm text-muted-foreground">{mn.chat.empty(info.nameMn)}</p>}
           {entries.map((e) =>
             e.kind === 'step' ? (
               <div key={`s${e.item.id}`} className="flex items-start gap-2 text-xs text-muted-foreground">

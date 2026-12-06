@@ -87,13 +87,13 @@ type TagInfo = Pick<TagBox, 'rank' | 'w'>
 
 /** Projects every visible bot's tag anchor to the screen, SCREEN_HZ times a second, and writes it with the declutter result. */
 function ScreenProjector({ anchors, tags }: { anchors: Map<BotId, THREE.Object3D>; tags: Record<BotId, TagInfo> }) {
-  const since = useRef(Infinity)
+  const since = useRef(1 / SCREEN_HZ) // the first frame writes
   const v = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => () => screenPositions.write(new Map(), {}), [])
   useFrame(({ camera, size }, dt) => {
     since.current += dt
     if (since.current < 1 / SCREEN_HZ) return
-    since.current = 0
+    since.current %= 1 / SCREEN_HZ // keep the remainder: resetting to 0 drifts a 60 fps loop down to 20 writes a second
     const points = new Map<BotId, ScreenPoint>()
     const boxes: TagBox[] = []
     for (const [id, a] of anchors) {
