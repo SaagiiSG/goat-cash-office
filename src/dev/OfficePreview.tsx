@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { BotId, Snapshot } from '@shared/protocol'
+import type { BotId, BotState, Snapshot } from '@shared/protocol'
 import { OfficeScene, type TimeOfDay } from '@/scene/OfficeScene'
 import { useReducedMotion } from '@/lib/useReducedMotion'
+import { MAX_BOTS } from '@shared/bots'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { shiftEvent, simulateDay } from '@/state/simulate'
 
@@ -12,9 +13,12 @@ export function OfficePreview() {
   const [focus, setFocus] = useState<BotId | undefined>((params.get('focus') as BotId) ?? undefined)
   const [snapshot, setSnapshot] = useState<Snapshot>(() => {
     const s = emptySnapshot()
+    // ?bots=N (7-24): N-7 extra simulated bots, three to a team, across extra teams.
+    const extra = Math.min(MAX_BOTS, Math.max(7, Number(params.get('bots')) || 7)) - 7
+    const more = Array.from({ length: extra }, (_, i): BotState => ({ id: `sim-${i + 1}`, name: `Bot ${i + 1}`, team: `Баг ${Math.floor(i / 3) + 1}`, builtIn: false, status: 'idle', updatedAt: 0, arrived: true }))
     return {
       ...s,
-      bots: s.bots.map((b) => ({ ...b, arrived: true, updatedAt: Date.now() })),
+      bots: [...s.bots, ...more].map((b) => ({ ...b, arrived: true, updatedAt: Date.now() })),
       card: { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга', customer: '25-35 насны ээжүүд' },
     }
   })

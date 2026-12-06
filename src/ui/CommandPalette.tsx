@@ -1,5 +1,5 @@
 import { Film, Play } from 'lucide-react'
-import { BUILT_IN, botInfo } from '@shared/bots'
+import { botInfo } from '@shared/bots'
 import type { BotId, Snapshot, Task } from '@shared/protocol'
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@/components/ui/command'
 import { mn } from '@/i18n/mn'
@@ -28,19 +28,22 @@ export function CommandPalette(p: CommandPaletteProps) {
       <CommandList>
         <CommandEmpty>{mn.search.empty}</CommandEmpty>
         <CommandGroup heading={mn.search.bots}>
-          {BUILT_IN.map((b, i) => (
-            <CommandItem key={b.id} value={`${b.nameMn} ${b.nameEn} ${b.roleMn}`} onSelect={run(() => p.onBot(b.id))}>
-              <BotAvatar id={b.id} size="sm" />
-              <span>{b.nameMn}</span>
-              <span className="text-muted-foreground">{b.roleMn}</span>
-              <CommandShortcut>⌘{i + 1}</CommandShortcut>
-            </CommandItem>
-          ))}
+          {p.snapshot.bots.map((s, i) => {
+            const b = botInfo(s.id, s)
+            return (
+              <CommandItem key={b.id} value={`${b.nameMn} ${b.nameEn} ${b.roleMn} ${b.team}`} onSelect={run(() => p.onBot(b.id))}>
+                <BotAvatar id={b.id} size="sm" />
+                <span className="truncate">{b.nameMn}</span>
+                <span className="truncate text-muted-foreground">{b.roleMn}</span>
+                {i < 9 && <CommandShortcut>⌘{i + 1}</CommandShortcut>}
+              </CommandItem>
+            )
+          })}
         </CommandGroup>
         {p.snapshot.tasks.length > 0 && (
           <CommandGroup heading={mn.search.tasks}>
             {p.snapshot.tasks.slice(0, 40).map((t) => (
-              <CommandItem key={t.id} value={`${t.title} ${botInfo(t.bot).nameMn} ${t.id}`} onSelect={run(() => p.onTask(t))}>
+              <CommandItem key={t.id} value={`${t.title} ${botInfo(t.bot, p.snapshot.bots.find((x) => x.id === t.bot)).nameMn} ${t.id}`} onSelect={run(() => p.onTask(t))}>
                 <BotAvatar id={t.bot} size="sm" />
                 <span className="truncate">{t.title}</span>
               </CommandItem>

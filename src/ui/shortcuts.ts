@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { BUILT_IN } from '@shared/bots'
 import type { BotId } from '@shared/protocol'
 
 export interface ShortcutHandlers {
@@ -9,8 +8,8 @@ export interface ShortcutHandlers {
   escape: () => void
 }
 
-/** Grok's keys: ⌘K search, ⌘1–7 jump to a bot, ⌘B hide panels, Esc closes. */
-export function useShortcuts(h: ShortcutHandlers) {
+/** Grok's keys: ⌘K search, ⌘1–9 jump to the nth bot, ⌘B hide panels, Esc closes. */
+export function useShortcuts(h: ShortcutHandlers, botIds: string[]) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
@@ -20,12 +19,14 @@ export function useShortcuts(h: ShortcutHandlers) {
       } else if (mod && e.key.toLowerCase() === 'b') {
         e.preventDefault()
         h.togglePanels()
-      } else if (mod && /^[1-7]$/.test(e.key)) {
+      } else if (mod && /^[1-9]$/.test(e.key)) {
+        const id = botIds[Number(e.key) - 1]
+        if (!id) return
         e.preventDefault()
-        h.bot(BUILT_IN[Number(e.key) - 1].id)
+        h.bot(id)
       } else if (e.key === 'Escape') h.escape()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [h])
+  }, [h, botIds])
 }

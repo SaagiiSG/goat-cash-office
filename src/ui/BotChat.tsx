@@ -23,8 +23,8 @@ type Entry = { kind: 'msg'; at: number; msg: ChatMessage } | { kind: 'step'; at:
 
 /** One bot's conversation, Grok-style: its work steps and your messages in one thread. */
 export function BotChat({ snapshot, bot, now, onSend, onRetry, onBack }: BotChatProps) {
-  const info = botInfo(bot)
   const state = snapshot.bots.find((b) => b.id === bot)
+  const info = botInfo(bot, state)
   const d = state ? displayStatus(state, now) : 'idle'
   const mine = (m: ChatMessage) => m.bot === bot || m.from === bot || (bot === 'lead' && m.bot === 'team')
   // A teammate may answer for this bot (the Lead often does); the answer belongs where the member asked.

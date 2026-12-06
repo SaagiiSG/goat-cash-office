@@ -1,6 +1,6 @@
 import { ArrowUp } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
-import type { BotId } from '@shared/protocol'
+import type { BotId, BotState } from '@shared/protocol'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { mn } from '@/i18n/mn'
@@ -12,16 +12,18 @@ export interface ComposerProps {
   onSend: (bot: BotId | 'team', text: string) => void
   /** When set, everything goes to this bot (a bot's own chat). */
   bot?: BotId
+  /** The bots @ can name; defaults to none. */
+  bots?: BotState[]
   className?: string
   autoFocus?: boolean
 }
 
 /** Same habits as Grok: Enter sends, Shift+Enter adds a line, @ picks a bot. */
-export function Composer({ placeholder, onSend, bot, className, autoFocus }: ComposerProps) {
+export function Composer({ placeholder, onSend, bot, bots = [], className, autoFocus }: ComposerProps) {
   const [text, setText] = useState('')
   const submit = () => {
     if (!text.trim()) return
-    const target = bot ? { bot, text: text.trim() } : parseMention(text)
+    const target = bot ? { bot, text: text.trim() } : parseMention(text, bots)
     if (!target.text) return
     onSend(target.bot, target.text)
     setText('')

@@ -73,7 +73,7 @@ export function PhoneSheet({ snapshot, now, heightPx, onAnswer, onOpenBot, onOpe
         </Tabs>
       )}
       <div className="border-t border-border p-2">
-        <Composer placeholder={mn.composer.placeholder} onSend={onSend} />
+        <Composer placeholder={mn.composer.placeholder} bots={snapshot.bots} onSend={onSend} />
       </div>
     </div>
   )

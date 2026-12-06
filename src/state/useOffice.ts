@@ -11,6 +11,7 @@ export interface OfficeApi {
   simulated: boolean
   send(bot: BotId | 'team', text: string, replyTo?: string): Promise<void>
   retry(id: string): Promise<void>
+  removeBot(id: string): Promise<void>
   saveFacts(f: Partial<Card>): Promise<void>
   startOnboarding(): Promise<void>
   login(password: string): Promise<'ok' | 'wrong' | 'locked'>
@@ -61,6 +62,11 @@ export function useOffice(): OfficeApi {
     if (res.ok) apply({ type: 'message', message: (await res.json()) as ChatMessage })
   }, [apply])
 
+  const removeBot = useCallback(async (id: string) => {
+    const res = await fetch(`/api/bots/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (res.ok) apply({ type: 'bot-removed', id })
+  }, [apply])
+
   const saveFacts = useCallback(async (facts: Partial<Card>) => {
     const res = await fetch('/api/card', { ...json({ facts }), method: 'PUT' })
     if (res.ok) {
@@ -106,5 +112,5 @@ export function useOffice(): OfficeApi {
   useEffect(() => stopSimulation, [stopSimulation])
 
   // Real events keep landing in `real` while a simulation plays, so nothing is lost when it stops.
-  return { snapshot: sim ?? real, connection, simulated: sim !== null, send, retry, saveFacts, startOnboarding, login, logout, startSimulation, stopSimulation }
+  return { snapshot: sim ?? real, connection, simulated: sim !== null, send, retry, removeBot, saveFacts, startOnboarding, login, logout, startSimulation, stopSimulation }
 }

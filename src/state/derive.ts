@@ -1,3 +1,4 @@
+import { BUILT_IN, teamKey } from '@shared/bots'
 import type { BotState, BotStatus, Snapshot } from '@shared/protocol'
 
 export const STALE_MS = 600_000
@@ -15,4 +16,26 @@ export function counts(s: Snapshot, now: number): { working: number; waiting: nu
     else if (d === 'idle') c.idle++
   }
   return c
+}
+
+export interface Team {
+  key: string
+  name: string
+  bots: BotState[]
+}
+
+/** Built-in teams first, in built-in order; then new teams in the order the snapshot first shows them. */
+export function teamsOf(bots: BotState[]): Team[] {
+  const teams = new Map<string, Team>()
+  for (const b of bots) {
+    const key = teamKey(b.team)
+    const t = teams.get(key) ?? { key, name: b.team.trim(), bots: [] }
+    t.bots.push(b)
+    teams.set(key, t)
+  }
+  const rank = (t: Team) => {
+    const i = BUILT_IN.findIndex((b) => teamKey(b.team) === t.key)
+    return i === -1 ? BUILT_IN.length : i
+  }
+  return [...teams.values()].sort((a, b) => rank(a) - rank(b)) // stable, so new teams keep snapshot order
 }

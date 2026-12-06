@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
-import { counts, displayStatus } from '@/state/derive'
+import { counts, displayStatus, teamsOf } from '@/state/derive'
 import { simulateDay } from '@/state/simulate'
 
 const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', name: 'Удирдагч', team: 'Стратеги', builtIn: true, status: 'idle', updatedAt: 0, arrived: true, ...over })
@@ -80,5 +80,37 @@ describe('simulateDay', () => {
   it('plays in time order', () => {
     const times = simulateDay(7).map((s) => s.atMs)
     expect(times).toEqual([...times].sort((a, b) => a - b))
+  })
+})
+
+describe('teamsOf', () => {
+  it('groups spellings of one team, built-in teams first, then new teams in snapshot order', () => {
+    const bots = [
+      bot({ id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false }),
+      bot({ id: 'creative', team: 'Зар' }),
+      bot({ id: 'lead', team: 'Стратеги' }),
+      bot({ id: 'copy', team: 'зар ', builtIn: false }),
+      bot({ id: 'seo', team: 'SEO', builtIn: false }),
+    ]
+    const teams = teamsOf(bots)
+    expect(teams.map((t) => t.name)).toEqual(['Стратеги', 'Зар', 'Борлуулалт', 'SEO'])
+    expect(teams[1].bots.map((b) => b.id)).toEqual(['creative', 'copy'])
+    expect(teams[1].key).toBe('зар')
+  })
+})
+
+describe('simulateDay with a non-GOAT bot', () => {
+  const events = simulateDay(1).map((s) => s.event)
+  it('adds the sales bot in its own team', () => {
+    const sales = events.flatMap((e) => (e.type === 'bot' && e.bot.id === 'sales' ? [e.bot] : []))
+    expect(sales.length).toBeGreaterThan(0)
+    expect(sales[0]).toMatchObject({ name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false })
+  })
+  it('has a start with teammates, a handoff between teams and bots going idle', () => {
+    const tasks = events.flatMap((e) => (e.type === 'task' ? [e.task] : []))
+    const bots = events.flatMap((e) => (e.type === 'bot' ? [e.bot] : []))
+    expect(tasks.some((t) => t.with?.length)).toBe(true)
+    expect(tasks.some((t) => t.handoffTo && bots.find((b) => b.id === t.bot)?.team !== bots.find((b) => b.id === t.handoffTo)?.team)).toBe(true)
+    expect(bots.some((b) => b.status === 'idle')).toBe(true)
   })
 })

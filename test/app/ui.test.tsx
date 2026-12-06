@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotState, ChatMessage, Snapshot, Task } from '@shared/protocol'
+import { accentFor } from '@shared/bots'
 import { parseMention } from '@/ui/mention'
+import { BotAvatar } from '@/ui/BotAvatar'
 import { Composer } from '@/ui/Composer'
 import { NowPanel } from '@/ui/NowPanel'
 import { BotChat } from '@/ui/BotChat'
@@ -23,6 +25,7 @@ const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
   simulated: false,
   send: vi.fn(async () => {}),
   retry: vi.fn(async () => {}),
+  removeBot: vi.fn(async () => {}),
   saveFacts: vi.fn(async () => {}),
   startOnboarding: vi.fn(async () => {}),
   login: vi.fn(async () => 'ok' as const),
@@ -34,9 +37,25 @@ const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
 
 describe('parseMention', () => {
   it('sends to the mentioned bot by id or Mongolian name, else to the team', () => {
-    expect(parseMention('@researcher hi')).toEqual({ bot: 'researcher', text: 'hi' })
-    expect(parseMention('@Судлаач өрсөлдөгчөө шалга')).toEqual({ bot: 'researcher', text: 'өрсөлдөгчөө шалга' })
-    expect(parseMention('hello')).toEqual({ bot: 'team', text: 'hello' })
+    const { bots } = emptySnapshot()
+    expect(parseMention('@researcher hi', bots)).toEqual({ bot: 'researcher', text: 'hi' })
+    expect(parseMention('@Судлаач өрсөлдөгчөө шалга', bots)).toEqual({ bot: 'researcher', text: 'өрсөлдөгчөө шалга' })
+    expect(parseMention('hello', bots)).toEqual({ bot: 'team', text: 'hello' })
+  })
+
+  it('finds a bot that joined by reporting, by name or id, ignoring case and spaces', () => {
+    const bots = [...emptySnapshot().bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
+    expect(parseMention('@Борлуулагч hi', bots)).toEqual({ bot: 'sales', text: 'hi' })
+    expect(parseMention('@SALES hi', bots)).toEqual({ bot: 'sales', text: 'hi' })
+    expect(parseMention('@media-buyer hi', bots)).toEqual({ bot: 'team', text: '@media-buyer hi' })
+  })
+})
+
+describe('BotAvatar', () => {
+  it('shows the generic bot icon in the id-picked accent for a bot without a job icon', () => {
+    const { container } = render(<BotAvatar id="sales" />)
+    expect(container.querySelector('svg.lucide-bot')).not.toBeNull()
+    expect(container.firstElementChild).toHaveStyle({ color: accentFor('sales') })
   })
 })
 
@@ -171,6 +190,14 @@ describe('renderMarkdown', () => {
 })
 
 describe('OfficeUI', () => {
+  it('jumps to the 8th bot with Cmd+8 when the office has 8 bots', async () => {
+    const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
+    const bots = [...base.bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
+    render(<OfficeUI api={fakeApi({ snapshot: { ...base, bots } })} />)
+    await userEvent.keyboard('{Meta>}8{/Meta}')
+    expect(screen.getByRole('region', { name: 'Борлуулагч' })).toBeInTheDocument()
+  })
+
   afterEach(() => vi.restoreAllMocks())
 
   it("opens the bot's own Grok chat with the message typed in, once the office has its Grok link", async () => {

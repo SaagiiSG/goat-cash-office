@@ -18,7 +18,10 @@ function mulberry32(seed: number) {
   }
 }
 
-type Beat = { at: number; bot: BotId; kind: ReportKind; task: string; title?: string; text: string; step?: string; result?: string; handoffTo?: BotId; options?: string[]; approveInGrok?: boolean }
+type Beat = { at: number; bot: BotId; kind: ReportKind; task: string; title?: string; text: string; step?: string; result?: string; handoffTo?: BotId; with?: BotId[]; options?: string[]; approveInGrok?: boolean }
+
+// A bot that is not one of the GOAT seven, to show the office working for any reporting bot.
+const EXTRA_BOTS: Record<string, { name: string; team: string }> = { sales: { name: 'Борлуулагч', team: 'Борлуулалт' } }
 
 // Copy is generic on purpose: simulation must not look like real business numbers.
 const SCRIPT: Beat[] = [
@@ -35,6 +38,8 @@ const SCRIPT: Beat[] = [
   { at: 16000, bot: 'creative', kind: 'step', task: 'sim-hooks', text: 'Гурав дахь hook', step: '3/4' },
   { at: 18000, bot: 'media', kind: 'step', task: 'sim-campaign', text: 'Төсөв тохируулж байна' },
   { at: 20000, bot: 'coach', kind: 'start', task: 'sim-goal', title: 'Долоо хоногийн зорилго', text: 'Зорилгоо тодорхойлж байна' },
+  { at: 21000, bot: 'sales', kind: 'start', task: 'sim-outreach', title: 'Хэрэглэгчдэд мессеж илгээх', text: 'Жагсаалт гаргаж байна', with: ['researcher'] },
+  { at: 22500, bot: 'sales', kind: 'done', task: 'sim-outreach', text: 'Мессеж бэлэн', result: '## Жагсаалт\n\n- 12 хэрэглэгч', handoffTo: 'offer' },
   { at: 24000, bot: 'creative', kind: 'done', task: 'sim-hooks', text: 'Hook бэлэн', result: '## 3 hook\n\n1. …\n2. …\n3. …', handoffTo: 'media' },
   { at: 26000, bot: 'media', kind: 'waiting', task: 'sim-campaign', text: 'Зар эхлүүлэхэд таны зөвшөөрөл хэрэгтэй', approveInGrok: true },
   { at: 28000, bot: 'coach', kind: 'done', task: 'sim-goal', text: 'Зорилго бэлэн', result: 'Энэ долоо хоногт нэг л зүйлд төвлөр: offer.' },
@@ -58,10 +63,12 @@ export function simulateDay(seed: number): SimStep[] {
     if (step) task.step = step
     if (beat.result) task.result = beat.result
     if (beat.handoffTo) task.handoffTo = beat.handoffTo
+    const mates = beat.with ?? prev?.with
+    if (mates) task.with = mates
     if (beat.kind === 'waiting') task.question = { id: `q-${beat.task}`, text: beat.text, ...(beat.options ? { options: beat.options } : {}), ...(beat.approveInGrok ? { approveInGrok: true } : {}) }
     tasks.set(beat.task, task)
     const info = botInfo(beat.bot)
-    const bot: BotState = { id: beat.bot, name: info.nameMn, team: info.team, builtIn: info.builtIn, status: STATUS_OF[beat.kind], updatedAt: at, arrived: true, lastText: beat.text }
+    const bot: BotState = { id: beat.bot, name: EXTRA_BOTS[beat.bot]?.name ?? info.nameMn, team: EXTRA_BOTS[beat.bot]?.team ?? info.team, builtIn: info.builtIn, status: STATUS_OF[beat.kind], updatedAt: at, arrived: true, lastText: beat.text }
     if (beat.kind !== 'done') bot.taskId = beat.task
     steps.push({ atMs: at, event: { type: 'task', task } })
     steps.push({ atMs: at, event: { type: 'bot', bot } })

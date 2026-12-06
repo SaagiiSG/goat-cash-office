@@ -119,7 +119,8 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     }),
     [palette, reader, film],
   )
-  useShortcuts(shortcuts)
+  const botIds = useMemo(() => snapshot?.bots.map((b) => b.id) ?? [], [snapshot?.bots])
+  useShortcuts(shortcuts, botIds)
 
   if (api.connection === 'login') return <Login onLogin={api.login} />
   if (!snapshot) return <div className="fixed inset-0 bg-background" aria-busy="true" />
@@ -228,7 +229,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       </aside>}
 
       {!phone && <div className={cn('panel absolute bottom-5 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', !showPanels && 'pointer-events-none opacity-0')}>
-        <Composer placeholder={mn.composer.placeholder} onSend={sendAndOpen} />
+        <Composer placeholder={mn.composer.placeholder} bots={snapshot.bots} onSend={sendAndOpen} />
       </div>}
 
       <ResultReader task={reader} onClose={() => setReader(null)} />
