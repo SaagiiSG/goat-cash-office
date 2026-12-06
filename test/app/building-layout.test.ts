@@ -105,17 +105,17 @@ describe('buildLayout', () => {
     const l = buildLayout(input)
     for (let i = 0; i < l.rooms.length; i++)
       for (let j = i + 1; j < l.rooms.length; j++) expect(overlap(l.rooms[i].rect, l.rooms[j].rect), `${l.rooms[i].id} × ${l.rooms[j].id}`).toBe(false)
-    for (const f of l.furniture) {
+    for (const { rect: f, kind, roomId } of l.furniture) {
       const homes = l.rooms.filter((r) => inRect(f.minX, f.minZ, r.rect, 0.3) && inRect(f.maxX, f.maxZ, r.rect, 0.3))
-      expect(homes, JSON.stringify(f)).toHaveLength(1)
+      expect(homes.map((r) => r.id), `${kind} ${JSON.stringify(f)}`).toEqual([roomId])
     }
     for (let i = 0; i < l.furniture.length; i++)
-      for (let j = i + 1; j < l.furniture.length; j++) expect(overlap(l.furniture[i], l.furniture[j]), `${i} × ${j}`).toBe(false)
+      for (let j = i + 1; j < l.furniture.length; j++) expect(overlap(l.furniture[i].rect, l.furniture[j].rect), `${i} × ${j}`).toBe(false)
     // the customer walks the open floor of the hall
     expect(l.customerLoop.length).toBeGreaterThan(3)
     for (const p of l.customerLoop) {
       expect(inRect(p[0], p[2], hallOf(l).rect, 0.6)).toBe(true)
-      for (const f of l.furniture) expect(strictlyIn(p[0], p[2], f)).toBe(false)
+      for (const f of l.furniture) expect(strictlyIn(p[0], p[2], f.rect)).toBe(false)
     }
     for (const r of l.rooms) expect(inRect(r.rect.minX, r.rect.minZ, l.bounds) && inRect(r.rect.maxX, r.rect.maxZ, l.bounds), r.id).toBe(true)
   })
@@ -145,10 +145,8 @@ describe('buildLayout', () => {
   it.each([
     ['24 bots / 5 teams', teams([5, 5, 5, 5, 4])],
     ['24 bots / 1 team', teams([24])],
-  ])('%s: fits 40 × 40 m; each wing has a chair per bot, two guest chairs and a member chair; lounge and bench seat everyone', (_, input) => {
+  ])('%s: each wing has a chair per bot, two guest chairs and a member chair; lounge and bench seat everyone', (_, input) => {
     const l = buildLayout(input)
-    expect(l.bounds.maxX - l.bounds.minX).toBeLessThanOrEqual(40)
-    expect(l.bounds.maxZ - l.bounds.minZ).toBeLessThanOrEqual(40)
     expect(Object.keys(l.desks)).toHaveLength(24)
     for (const w of wings(l)) {
       expect(w.table!.chairs, w.id).toHaveLength(botsIn(input, w).length)
@@ -159,15 +157,52 @@ describe('buildLayout', () => {
     expect(l.bench.length).toBeGreaterThanOrEqual(24)
   })
 
-  it('fits 40 × 40 m with 20 of 24 bots in any one wing, and benches at least 4 for a lone bot', () => {
-    for (let big = 0; big < 5; big++) {
-      const counts = [1, 1, 1, 1, 1]
-      counts[big] = 20
-      const l = buildLayout(teams(counts))
-      expect(l.bounds.maxX - l.bounds.minX, `wing ${big}`).toBeLessThanOrEqual(40)
-      expect(l.bounds.maxZ - l.bounds.minZ, `wing ${big}`).toBeLessThanOrEqual(40)
+  it('fits 40 × 40 m for every split of up to 24 bots into 1–5 teams', () => {
+    // Room width isn't monotonic in bot count (desks split into rows), so check every split, not a few picked ones.
+    function* splits(n: number, k: number): Generator<number[]> {
+      if (k === 1) yield [n]
+      else for (let a = 1; a <= n - k + 1; a++) for (const rest of splits(n - a, k - 1)) yield [a, ...rest]
     }
+    const tooBig: string[] = []
+    let count = 0
+    for (let k = 1; k <= 5; k++)
+      for (let n = k; n <= 24; n++)
+        for (const counts of splits(n, k)) {
+          const { bounds: b } = buildLayout(teams(counts))
+          count++
+          if (b.maxX - b.minX > 40 + EPS || b.maxZ - b.minZ > 40 + EPS) tooBig.push(`${counts}: ${(b.maxX - b.minX).toFixed(2)} × ${(b.maxZ - b.minZ).toFixed(2)}`)
+        }
+    expect(count).toBe(55454)
+    expect(tooBig).toEqual([])
     expect(buildLayout(teams([1])).bench.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it.each(CASES)('%s: every furniture piece has a kind and a room; the card board hangs on a solid hall wall, facing in', (_, input) => {
+    const l = buildLayout(input)
+    const kinds = ['desk', 'team-table', 'meeting-table', 'sofa', 'coffee-table', 'kitchen', 'bench', 'reception', 'plant']
+    const roomIds = new Set(l.rooms.map((r) => r.id))
+    for (const p of l.furniture) {
+      expect(kinds, JSON.stringify(p)).toContain(p.kind)
+      expect(roomIds.has(p.roomId), p.roomId).toBe(true)
+      expect(Number.isFinite(p.facing)).toBe(true)
+    }
+    expect(l.furniture.filter((p) => p.kind === 'desk')).toHaveLength(Object.keys(l.desks).length)
+    expect(l.furniture.filter((p) => p.kind === 'team-table')).toHaveLength(wings(l).length)
+    // the 2.3 m board fits on one of the hall's own (solid, outer) wall segments
+    const hall = hallOf(l)
+    const [bx, , bz] = l.board.pos
+    const wall = hall.walls.find((w) => w.kind === 'outer' && doorOnSegment([bx, bz], 2.3, w))
+    expect(wall, 'board on a solid hall wall').toBeDefined()
+    expect(l.board.pos[1]).toBeGreaterThan(1)
+    const ahead = [bx + Math.sin(l.board.facing), bz + Math.cos(l.board.facing)]
+    expect(strictlyIn(ahead[0], ahead[1], hall.rect), 'board faces into the hall').toBe(true)
+  })
+
+  it.each(CASES)('%s: a 1.2 m walking strip runs between every sofa back and its coffee table', (_, input) => {
+    const l = buildLayout(input)
+    const gap = (a: Rect, b: Rect) => Math.hypot(Math.max(0, a.minX - b.maxX, b.minX - a.maxX), Math.max(0, a.minZ - b.maxZ, b.minZ - a.maxZ))
+    const tables = l.furniture.filter((p) => p.kind === 'coffee-table')
+    for (const sofa of l.furniture.filter((p) => p.kind === 'sofa')) expect(Math.min(...tables.map((t) => gap(sofa.rect, t.rect)))).toBeGreaterThanOrEqual(1.2 - EPS)
   })
 
   it.each(CASES)('%s: all seats are at least 0.6 m apart and none sits inside furniture', (_, input) => {
@@ -176,7 +211,7 @@ describe('buildLayout', () => {
     for (let i = 0; i < seats.length; i++) {
       const [x, , z] = seats[i].pos
       for (let j = i + 1; j < seats.length; j++) expect(Math.hypot(x - seats[j].pos[0], z - seats[j].pos[2]), `${i} × ${j}`).toBeGreaterThanOrEqual(0.6 - EPS)
-      for (const f of l.furniture) expect(strictlyIn(x, z, f), `seat ${i}`).toBe(false)
+      for (const f of l.furniture) expect(strictlyIn(x, z, f.rect), `seat ${i}`).toBe(false)
     }
   })
 

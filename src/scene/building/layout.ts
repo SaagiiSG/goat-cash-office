@@ -14,13 +14,22 @@ export interface Seat { pos: Vec3; facing: number } // facing = rotation about y
 export interface WallSeg { a: [number, number]; b: [number, number]; kind: 'outer' | 'glass'; windows: boolean; door?: { center: [number, number]; width: number } }
 export interface TablePlan { rect: Rect; chairs: Seat[]; guestChairs: Seat[]; memberChair: Seat; standing: Seat[] }
 export interface RoomPlan { id: string; kind: RoomKind; slot: Slot | 'center'; rect: Rect; label: string; teamKeys: string[]; door: Seat; walls: WallSeg[]; table?: TablePlan; screen?: Seat; memberView?: { pos: Vec3; target: Vec3 } }
-export interface Layout { rooms: RoomPlan[]; desks: Record<string, Seat>; lounge: Seat[]; bench: Seat[]; outside: Vec3; frontDoor: Vec3; customerLoop: Vec3[]; furniture: Rect[]; bounds: Rect; roomOfTeam: Record<string, string> }
+export type FurnitureKind = 'desk' | 'team-table' | 'meeting-table' | 'sofa' | 'coffee-table' | 'kitchen' | 'bench' | 'reception' | 'plant'
+/**
+ * A placed piece. `rect` is its footprint and a walking obstacle; for 'sofa' and 'bench' it is only the backrest, so the
+ * seats in front of it (`lounge`, `bench`) stay free. `facing` (like Seat) is the way its user looks: a desk's bot, a
+ * table's member chair, the sitters, whoever works the kitchen counter or the reception desk; 0 for coffee tables and plants.
+ */
+export interface FurniturePiece { kind: FurnitureKind; rect: Rect; roomId: string; facing: number }
+export interface Layout { rooms: RoomPlan[]; desks: Record<string, Seat>; lounge: Seat[]; bench: Seat[]; outside: Vec3; frontDoor: Vec3; customerLoop: Vec3[]; furniture: FurniturePiece[]; board: Seat; bounds: Rect; roomOfTeam: Record<string, string> }
 
 type TeamIn = { key: string; name: string; botIds: string[] }
+type Piece = Omit<FurniturePiece, 'roomId'>
 
 // Dimensions. Passages bots walk through stay at least 1.2 m clear.
 // A bot sits with its back to the window wall, its desk `ahead` in front (as the old Desk), so it faces the room.
-const DESK = { w: 1.4, d: 0.7, ahead: 0.85, pitch: 2.0, perRow: 6, firstRow: 1.2, rowPitch: 2.4, endGap: 1.4 }
+// Corner wings (SW, SE) keep shorter desk rows and grow deeper instead, so the building stays inside 40 × 40 m.
+const DESK = { w: 1.4, d: 0.7, ahead: 0.85, pitch: 1.8, perRow: 6, cornerPerRow: 5, firstRow: 1.2, rowPitch: 2.4, endGap: 1.4 }
 // Far chairs face the member across the table; near chairs sit beside the member; guests stand past the ends.
 const TABLE = { d: 1.1, chairGap: 0.45, pitch: 0.8, minHalf: 1.0, aisle: 1.6, standOut: 0.9, standStep: 0.7, sideGap: 1.4 }
 const GUESTS = 2
@@ -32,8 +41,12 @@ const DOOR_W = 1.2
 const FRONT_DOOR_W = 1.6
 const EYE = 1.15 // seated eye height
 const SCREEN = { y: 1.8, inset: 0.1 }
-const LOUNGE = { sofa: 3, pitch: 0.7, seatOff: 1.0, back: [1.35, 1.55], table: [1.4, 0.7], w: 2.3, d: 3.1, gap: 1.3 }
+// Sofa backs sit 1.2 m from the coffee table (back[0] − table depth / 2): the walking strip to the middle seats.
+const LOUNGE = { sofa: 3, pitch: 0.7, seatOff: 1.1, back: [1.55, 1.75], table: [1.4, 0.7], w: 2.3, gap: 1.3 }
+const LOUNGE_D = 2 * LOUNGE.back[1] // one group, back to back
 const HALL = { perim: 1.6, open: 4.0, counter: [0.8, 3.0], plant: 0.6 }
+// The business card board hangs on the hall's west wall, below the W wing; the hall keeps this much solid wall there for it.
+const BOARD = { y: 1.7, bay: 2.9 }
 const BENCH = { perSide: 4, pitch: 0.7, firstRow: 1.6, rowPitch: 1.9, walkway: 1.0, gap: 0.6, wallGap: 0.6, back: [0.55, 0.35] }
 const RECEPTION = { w: 2.4, d: 0.7, frontAisle: 1.6 }
 const EPS = 1e-6
@@ -76,9 +89,9 @@ function tableSides(chairs: number) {
 }
 
 /** Size of a wing (desks in rows along the window wall, then the team table) or of the meeting room (table only). */
-function teamRoomShape(kind: 'wing' | 'meeting', bots: number) {
+function teamRoomShape(kind: 'wing' | 'meeting', bots: number, maxPerRow = DESK.perRow) {
   const wing = kind === 'wing'
-  const rows = wing ? Math.ceil(bots / DESK.perRow) : 0
+  const rows = wing ? Math.ceil(bots / maxPerRow) : 0
   const perRow = rows ? Math.ceil(bots / rows) : 0
   const deskFront = rows ? DESK.firstRow + (rows - 1) * DESK.rowPitch + DESK.ahead + DESK.d / 2 : 0 // front edge of the last desk row
   const guests = wing ? GUESTS : 0
@@ -92,24 +105,26 @@ function teamRoomShape(kind: 'wing' | 'meeting', bots: number) {
 type TeamRoomShape = ReturnType<typeof teamRoomShape>
 
 function furnishTeamRoom(f: Frame, s: TeamRoomShape, botIds: string[]) {
-  const furniture: Rect[] = []
+  const furniture: Piece[] = []
   const desks = botIds.map((id, i): [string, Seat] => {
     const row = Math.floor(i / s.perRow)
     const inRow = Math.min(s.perRow, botIds.length - row * s.perRow)
     const u = ((i % s.perRow) - (inRow - 1) / 2) * DESK.pitch
     const v = DESK.firstRow + row * DESK.rowPitch
-    furniture.push(rectAt(f, u - DESK.w / 2, u + DESK.w / 2, v + DESK.ahead - DESK.d / 2, v + DESK.ahead + DESK.d / 2))
-    return [id, seatAt(f, u, v, 0, 1)]
+    const seat = seatAt(f, u, v, 0, 1)
+    furniture.push({ kind: 'desk', rect: rectAt(f, u - DESK.w / 2, u + DESK.w / 2, v + DESK.ahead - DESK.d / 2, v + DESK.ahead + DESK.d / 2), facing: seat.facing })
+    return [id, seat]
   })
   const { farU, nearU, half } = s.table
   const tableV = s.vFar + TABLE.chairGap
   const rect = rectAt(f, -half, half, tableV, tableV + TABLE.d)
-  furniture.push(rect)
+  const memberChair = seatAt(f, 0, s.vNear, 0, -1)
+  furniture.push({ kind: s.wing ? 'team-table' : 'meeting-table', rect, facing: memberChair.facing })
   // chairs[i] is botIds[i]'s chair; guests take the last ones
   const seats = [...farU.map((u) => seatAt(f, u, s.vFar, 0, 1)), ...nearU.map((u) => seatAt(f, u, s.vNear, 0, -1))]
   const mid = tableV + TABLE.d / 2
   const standing = s.wing ? [-1, 1].flatMap((side) => [-1, 0, 1].map((k) => seatAt(f, side * (half + TABLE.standOut), mid + k * TABLE.standStep, -side, 0))) : []
-  const table: TablePlan = { rect, chairs: seats.slice(0, seats.length - s.guests), guestChairs: seats.slice(seats.length - s.guests), memberChair: seatAt(f, 0, s.vNear, 0, -1), standing }
+  const table: TablePlan = { rect, chairs: seats.slice(0, seats.length - s.guests), guestChairs: seats.slice(seats.length - s.guests), memberChair, standing }
   const screen = seatAt(f, 0, SCREEN.inset, 0, 1, SCREEN.y)
   return { desks, furniture, table, screen, memberView: { pos: at(f, 0, s.vNear, EYE), target: at(f, 0, SCREEN.inset, SCREEN.y) } }
 }
@@ -119,7 +134,7 @@ function loungeGrid(n: number) {
   const groups = Math.max(1, Math.ceil(n / (2 * LOUNGE.sofa)))
   const rows = groups > 2 ? 2 : 1
   const cols = Math.ceil(groups / rows)
-  return { groups, rows, w: cols * LOUNGE.w + (cols - 1) * LOUNGE.gap, d: rows * LOUNGE.d + (rows - 1) * LOUNGE.gap }
+  return { groups, rows, w: cols * LOUNGE.w + (cols - 1) * LOUNGE.gap, d: rows * LOUNGE_D + (rows - 1) * LOUNGE.gap }
 }
 function hallNeed(n: number) {
   const g = loungeGrid(n)
@@ -132,20 +147,25 @@ function furnishHall(hall: Rect, n: number) {
   const inner = box(hall.minX + p, hall.maxX - p, hall.minZ + p, hall.maxZ - p)
   const cz = (inner.minZ + inner.maxZ) / 2
   const lounge: Seat[] = []
-  const furniture: Rect[] = []
+  const furniture: Piece[] = []
   for (let i = 0; i < g.groups; i++) {
     const gx = inner.minX + LOUNGE.w / 2 + Math.floor(i / g.rows) * (LOUNGE.w + LOUNGE.gap)
-    const gz = cz + ((i % g.rows) - (g.rows - 1) / 2) * (LOUNGE.d + LOUNGE.gap)
+    const gz = cz + ((i % g.rows) - (g.rows - 1) / 2) * (LOUNGE_D + LOUNGE.gap)
     const [tw, td] = LOUNGE.table
-    furniture.push(box(gx - tw / 2, gx + tw / 2, gz - td / 2, gz + td / 2))
+    furniture.push({ kind: 'coffee-table', rect: box(gx - tw / 2, gx + tw / 2, gz - td / 2, gz + td / 2), facing: 0 })
     for (const side of [-1, 1]) {
-      for (let k = 0; k < LOUNGE.sofa; k++) lounge.push({ pos: [gx + (k - (LOUNGE.sofa - 1) / 2) * LOUNGE.pitch, 0, gz + side * LOUNGE.seatOff], facing: side < 0 ? 0 : Math.PI })
-      furniture.push(box(gx - LOUNGE.w / 2, gx + LOUNGE.w / 2, gz + side * LOUNGE.back[0], gz + side * LOUNGE.back[1])) // sofa back; the seat stays free to sit on
+      const facing = side < 0 ? 0 : Math.PI // both sofas face the coffee table
+      for (let k = 0; k < LOUNGE.sofa; k++) lounge.push({ pos: [gx + (k - (LOUNGE.sofa - 1) / 2) * LOUNGE.pitch, 0, gz + side * LOUNGE.seatOff], facing })
+      furniture.push({ kind: 'sofa', rect: box(gx - LOUNGE.w / 2, gx + LOUNGE.w / 2, gz + side * LOUNGE.back[0], gz + side * LOUNGE.back[1]), facing })
     }
   }
   const [counterD, counterL] = HALL.counter
   const pl = HALL.plant
-  furniture.push(box(inner.maxX - counterD, inner.maxX, cz - counterL / 2, cz + counterL / 2), box(inner.maxX - pl, inner.maxX, inner.minZ, inner.minZ + pl), box(inner.maxX - pl, inner.maxX, inner.maxZ - pl, inner.maxZ))
+  furniture.push(
+    { kind: 'kitchen', rect: box(inner.maxX - counterD, inner.maxX, cz - counterL / 2, cz + counterL / 2), facing: Math.PI / 2 }, // worked from the open floor, looking east
+    { kind: 'plant', rect: box(inner.maxX - pl, inner.maxX, inner.minZ, inner.minZ + pl), facing: 0 },
+    { kind: 'plant', rect: box(inner.maxX - pl, inner.maxX, inner.maxZ - pl, inner.maxZ), facing: 0 },
+  )
   const open = { minX: inner.minX + g.w + LOUNGE.gap, maxX: inner.maxX - counterD - LOUNGE.gap }
   const rx = (open.maxX - open.minX) / 2
   const rz = (inner.maxZ - inner.minZ) / 2
@@ -161,17 +181,20 @@ function entranceShape(n: number) {
 }
 function furnishEntrance(r: Rect, s: ReturnType<typeof entranceShape>) {
   const bench: Seat[] = []
-  const furniture: Rect[] = []
+  const furniture: Piece[] = []
   const x0 = BENCH.walkway + BENCH.gap
   for (let row = 0; row < s.rows; row++) {
     const z = r.minZ + BENCH.firstRow + row * BENCH.rowPitch
     for (const side of [-1, 1]) {
       for (let k = 0; k < BENCH.perSide; k++) bench.push({ pos: [side * (x0 + (k + 0.5) * BENCH.pitch), 0, z], facing: 0 })
-      furniture.push(box(side * x0, side * (x0 + BENCH.perSide * BENCH.pitch), z - BENCH.back[0], z - BENCH.back[1])) // bench back
+      furniture.push({ kind: 'bench', rect: box(side * x0, side * (x0 + BENCH.perSide * BENCH.pitch), z - BENCH.back[0], z - BENCH.back[1]), facing: 0 })
     }
   }
   const z = r.minZ + s.reception
-  furniture.push(box(x0, x0 + RECEPTION.w, z - RECEPTION.d / 2, z + RECEPTION.d / 2), box(-x0 - HALL.plant, -x0, z - HALL.plant / 2, z + HALL.plant / 2))
+  furniture.push(
+    { kind: 'reception', rect: box(x0, x0 + RECEPTION.w, z - RECEPTION.d / 2, z + RECEPTION.d / 2), facing: 0 }, // worked from the hall side, looking at the front door
+    { kind: 'plant', rect: box(-x0 - HALL.plant, -x0, z - HALL.plant / 2, z + HALL.plant / 2), facing: 0 },
+  )
   return { bench, furniture }
 }
 
@@ -236,15 +259,17 @@ export function buildLayout(teams: TeamIn[]): Layout {
   const n = teams.reduce((sum, t) => sum + t.botIds.length, 0)
   const wings = assignWings(teams).map((w) => {
     const botIds = w.teams.flatMap((t) => t.botIds)
-    return { ...w, botIds, shape: teamRoomShape('wing', botIds.length) }
+    const corner = w.slot === 'SW' || w.slot === 'SE'
+    return { ...w, botIds, shape: teamRoomShape('wing', botIds.length, corner ? DESK.cornerPerRow : DESK.perRow) }
   })
   const wingAt = (slot: Slot) => wings.find((w) => w.slot === slot)
   const meeting = teamRoomShape('meeting', 0)
   const entrance = entranceShape(n)
   const need = hallNeed(n)
-  // The hall is wide enough for the back and front rows to meet it, and deep enough for both side wings.
+  // The hall is wide enough for the back and front rows to meet it, and deep enough for both side wings plus the board's bay.
+  const westW = wingAt('W')?.shape.w ?? 0
   const hw = Math.max(need.w, 2 * OV + Math.max(wingAt('N')?.shape.w ?? 0, entrance.w))
-  const hd = Math.max(need.d, wingAt('W')?.shape.w ?? 0, wingAt('E')?.shape.w ?? 0)
+  const hd = Math.max(need.d, westW ? westW + BOARD.bay : 0, wingAt('E')?.shape.w ?? 0)
   const hall = box(-hw / 2, hw / 2, -hd / 2, hd / 2)
 
   const roomAt = (id: string, kind: RoomKind, slot: Slot, label: string, teamKeys: string[], w: number, d: number) => {
@@ -266,7 +291,8 @@ export function buildLayout(teams: TeamIn[]): Layout {
     studio.plan,
   ]
   const desks: [string, Seat][] = []
-  const furniture = [...hallStuff.furniture, ...entranceStuff.furniture]
+  const inRoom = (roomId: string, pieces: Piece[]) => pieces.map((p): FurniturePiece => ({ ...p, roomId }))
+  const furniture = [...inRoom('hall', hallStuff.furniture), ...inRoom('entrance', entranceStuff.furniture)]
   const teamRooms = [
     { ...roomAt('meeting', 'meeting', 'NW', mn.building.meeting, [], meeting.w, meeting.d), shape: meeting, botIds: [] as string[] },
     ...wings.map((w) => ({ ...roomAt(w.id, 'wing', w.slot, w.label, w.teams.map((t) => t.key), w.shape.w, w.shape.d), shape: w.shape, botIds: w.botIds })),
@@ -275,7 +301,7 @@ export function buildLayout(teams: TeamIn[]): Layout {
     const f = furnishTeamRoom(frame, shape, botIds)
     rooms.push({ ...plan, table: f.table, screen: f.screen, memberView: f.memberView })
     desks.push(...f.desks)
-    furniture.push(...f.furniture)
+    furniture.push(...inRoom(plan.id, f.furniture))
   }
 
   const frontDoor: Vec3 = [0, 0, front.plan.rect.maxZ]
@@ -293,6 +319,8 @@ export function buildLayout(teams: TeamIn[]): Layout {
     frontDoor,
     customerLoop: hallStuff.customerLoop,
     furniture,
+    // mid-way along the solid west wall below the W wing, facing into the hall
+    board: { pos: [hall.minX, BOARD.y, (hall.minZ + westW + hall.maxZ) / 2], facing: Math.PI / 2 },
     bounds: box(Math.min(...rects.map((r) => r.minX)), Math.max(...rects.map((r) => r.maxX)), Math.min(...rects.map((r) => r.minZ)), Math.max(...rects.map((r) => r.maxZ))),
     roomOfTeam: Object.fromEntries(wings.flatMap((w) => w.teams.map((t) => [t.key, w.id]))),
   }
