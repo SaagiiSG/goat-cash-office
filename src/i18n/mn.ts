@@ -15,10 +15,6 @@ export const mn = {
   connection: { live: 'LIVE', simulation: 'СИМУЛЯЦИ', offline: 'Холболт тасарсан', connecting: 'Холбогдож байна' },
   counts: { working: 'ажиллаж байна', waiting: 'таныг хүлээж байна', idle: 'сул' },
   now: {
-    title: 'Одоо',
-    waiting: 'Таныг хүлээж байна',
-    ongoing: 'Хийж буй ажил',
-    empty: 'Одоогоор хийж буй ажил алга. Доор багтаа бичээд ажил өгөөрэй.',
     step: (s: string) => `алхам ${s}`,
     answered: 'Хариулт илгээгдлээ',
     answerPlaceholder: 'Хариугаа бичих…',
@@ -29,10 +25,9 @@ export const mn = {
     // Typed into the bot's Grok chat. Sending it closes the open approval card, so the action can't run twice.
     grokAnswer: (question: string, answer: string) => `Таны асуултад («${question}») миний хариулт: ${answer}`,
     grokApproval: (question: string, task: string) => `Зөвшөөрч байна. Одоо хийгээд оффист мэдэгд (ажил ${task}): ${question}`,
-    fix: 'Засах',
-    team: 'Баг',
   },
-  team: { title: 'Баг', notArrived: 'Оффист ирээгүй' },
+  team: { title: 'Баг', notArrived: 'Оффист ирээгүй', collapse: 'Багийг хураах', expand: 'Багийг харуулах' },
+  waiting: { title: 'Хүлээж байна', empty: 'Одоогоор таныг хүлээж буй бот алга.' },
   done: {
     title: 'Дууссан',
     today: 'Өнөөдөр',

@@ -16,17 +16,17 @@ import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
 import { counts } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
+import { DoneTray } from './ar/DoneTray'
+import { RAIL_EDGE, RosterRail } from './ar/RosterRail'
 import { TetherLine } from './ar/TetherLine'
+import { WaitingStack } from './ar/WaitingStack'
 import { BotPanel } from './BotPanel'
 import { CardEditor } from './CardEditor'
 import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
 import { Composer } from './Composer'
-import { DonePanel } from './DonePanel'
 import { grokPromptUrl } from './grokLink'
-import { TeamList } from './TeamList'
 import { Login } from './Login'
-import { NowPanel } from './NowPanel'
 import { NoWebGL } from './NoWebGL'
 import { Onboarding } from './Onboarding'
 import { ResultReader } from './ResultReader'
@@ -85,6 +85,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const [film, setFilm] = useState(false)
   const [locked, setLocked] = useState(false)
   const [panels, setPanels] = useState(true)
+  const [rail, setRail] = useState(true)
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => (dev?.get('time') as TimeOfDay | null) ?? 'now')
   const [editCard, setEditCard] = useState(false)
   // dev-only: /?ui&seat=<room id> starts seated, for screenshots of the real interface
@@ -152,7 +153,16 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   if (!snapshot) return <div className="fixed inset-0 bg-background" aria-busy="true" />
 
   const showPanels = panels && !film
-  const insets = phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }
+  const onboarding = snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0
+  const aside = chatBot !== null || onboarding
+  // The free area the overview frames: between the rail and the panel (or a margin as wide as the rail), under the top
+  // bar, above the message box and the done handle. It doesn't follow the waiting stack, so a bot starting to wait never
+  // moves the camera.
+  const edge = rail ? RAIL_EDGE : 0
+  const insets = phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: edge, right: aside ? 372 : edge, top: 72, bottom: 108 } : { left: 0, right: 0, top: 72, bottom: 0 }
+  const fade = !showPanels && 'pointer-events-none opacity-0'
+  // R24: no removing while a simulation runs; its bots may share a real bot's id.
+  const botPanel = chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={api.simulated ? undefined : removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground">
       <div className={cn('absolute inset-0 isolate transition-[clip-path] duration-500 ease-out', film && '[clip-path:inset(0_calc(50%-28.125vh)_0_calc(50%-28.125vh))]')}>
@@ -181,14 +191,14 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       </div>
 
       {film && (
-        <Button type="button" variant="secondary" size="sm" className="panel absolute top-4 right-4 z-30 rounded-full" onClick={() => setFilm(false)}>
+        <Button type="button" variant="secondary" size="sm" className="dark glass absolute top-4 right-4 z-30 rounded-full" onClick={() => setFilm(false)}>
           <X className="size-4" />
           {mn.film.off}
         </Button>
       )}
 
       {seatRoomId && !film && (
-        <Button type="button" variant="secondary" size="lg" className={cn('panel absolute z-20 rounded-full', phone ? 'top-16 left-4' : showPanels ? 'top-20 left-[332px]' : 'top-20 left-4')} onClick={() => setSeatRoomId(null)}>
+        <Button type="button" variant="secondary" size="lg" className={cn('dark glass absolute z-20 rounded-full', phone ? 'top-16 left-4' : 'top-20')} style={phone ? undefined : { left: showPanels ? (rail ? RAIL_EDGE : 76) : 16 }} onClick={() => setSeatRoomId(null)}>
           <ArrowLeft className="size-4" />
           {mn.seat.back}
         </Button>
@@ -214,7 +224,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       )}
 
       {api.connection === 'offline' && !film && (
-        <p role="status" className="panel absolute top-18 left-1/2 z-20 -translate-x-1/2 rounded-full px-4 py-1.5 text-xs">
+        <p role="status" className="dark glass absolute top-18 left-1/2 z-20 -translate-x-1/2 rounded-full px-4 py-1.5 text-xs">
           {mn.offline}
         </p>
       )}
@@ -224,55 +234,44 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           snapshot={snapshot}
           now={now}
           heightPx={sheetH}
-          onAnswer={talk}
+          active={chatBot}
           onOpenBot={(id) => setChatBot(id)}
           onOpenTask={openTask}
           onSend={sendAndOpen}
-          top={snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : undefined}
+          top={onboarding ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : undefined}
         />
       )}
       {phone && (
         <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
-          <SheetContent side="bottom" showCloseButton={false} className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl p-0">
+          <SheetContent side="bottom" showCloseButton={false} className="dark glass flex h-[92dvh] flex-col gap-0 rounded-t-3xl border-b-0 p-0">
             <SheetTitle className="sr-only">{chatBot && botInfo(chatBot, snapshot.bots.find((b) => b.id === chatBot)).nameMn}</SheetTitle>
-            {chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />}
+            {botPanel}
           </SheetContent>
         </Sheet>
       )}
 
-      {!phone && <aside
-        className={cn(
-          'panel absolute top-20 bottom-24 left-4 z-10 flex w-[300px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out',
-          !showPanels && 'pointer-events-none -translate-x-4 opacity-0',
-        )}
-      >
-        <TeamList snapshot={snapshot} now={now} active={chatBot} onOpen={openBot} />
-        <DonePanel snapshot={snapshot} now={now} onOpen={setReader} />
-      </aside>}
+      {!phone && (
+        <>
+          <RosterRail snapshot={snapshot} now={now} active={chatBot} onOpen={openBot} open={rail} onToggle={() => setRail((v) => !v)} className={cn('transition-[opacity,translate] duration-200 ease-out', fade && [fade, '-translate-x-4'])} />
+          {/* p-5: room inside the scroll box for the chips' glow, which it would otherwise clip to a visible rectangle */}
+          <WaitingStack snapshot={snapshot} now={now} onOpen={openBot} className={cn('absolute top-15 z-10 max-h-[calc(100%-11rem)] w-[296px] overflow-y-auto p-5 transition-[opacity,right] duration-200 ease-out', aside ? 'right-[348px]' : '-right-1', fade)} />
+          {showPanels && chatBot && <TetherLine bot={chatBot} panel={panelRef} free={insets} />}
+          {aside && (
+            // hidden (⌘B, film) rather than unmounted, so a half-typed message survives
+            <aside ref={panelRef} className={cn('dark glass absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-200', fade && [fade, 'translate-x-4'])}>
+              {botPanel || (
+                <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
+              )}
+            </aside>
+          )}
+          <div className={cn('dark glass absolute bottom-10 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', fade)}>
+            <Composer placeholder={mn.composer.placeholder} bots={snapshot.bots} onSend={sendAndOpen} />
+          </div>
+          <DoneTray snapshot={snapshot} now={now} onOpen={setReader} className={cn('absolute bottom-0 left-1/2 z-10 -translate-x-1/2 transition-opacity duration-200', fade)} />
+        </>
+      )}
 
-      {!phone && showPanels && chatBot && <TetherLine bot={chatBot} panel={panelRef} free={insets} />}
-      {!phone && <aside
-        ref={panelRef}
-        className={cn(
-          chatBot ? 'dark glass' : 'panel',
-          'absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out',
-          !showPanels && 'pointer-events-none translate-x-4 opacity-0',
-        )}
-      >
-        {snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 && !chatBot ? (
-          <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
-        ) : chatBot ? (
-          <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
-        ) : (
-          <NowPanel snapshot={snapshot} now={now} onAnswer={talk} onOpenBot={openBot} showTeam={false} />
-        )}
-      </aside>}
-
-      {!phone && <div className={cn('panel absolute bottom-5 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', !showPanels && 'pointer-events-none opacity-0')}>
-        <Composer placeholder={mn.composer.placeholder} bots={snapshot.bots} onSend={sendAndOpen} />
-      </div>}
-
-      <ResultReader task={reader} onClose={() => setReader(null)} />
+      <ResultReader task={reader} bots={snapshot.bots} onClose={() => setReader(null)} />
       <CardEditor open={editCard} card={snapshot.card} onSave={api.saveFacts} onOpenChange={setEditCard} />
       <CommandPalette
         open={palette}

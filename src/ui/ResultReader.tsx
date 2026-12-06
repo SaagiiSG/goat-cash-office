@@ -1,7 +1,7 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { botInfo } from '@shared/bots'
-import type { Task } from '@shared/protocol'
+import type { BotState, Task } from '@shared/protocol'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -10,7 +10,7 @@ import { BotAvatar } from './BotAvatar'
 import { renderMarkdown } from './markdown'
 
 /** A finished task's full result, readable and copyable without leaving the office. */
-export function ResultReader({ task, onClose }: { task: Task | null; onClose: () => void }) {
+export function ResultReader({ task, bots, onClose }: { task: Task | null; bots: BotState[]; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!task?.result) return
@@ -26,7 +26,7 @@ export function ResultReader({ task, onClose }: { task: Task | null; onClose: ()
             <SheetHeader className="border-b border-border p-5">
               <div className="flex items-center gap-2.5">
                 <BotAvatar id={task.bot} size="sm" />
-                <SheetDescription className="text-sm font-medium">{botInfo(task.bot).nameMn}</SheetDescription>
+                <SheetDescription className="text-sm font-medium">{botInfo(task.bot, bots.find((b) => b.id === task.bot)).nameMn}</SheetDescription>
               </div>
               <SheetTitle className="mt-2 text-lg leading-snug text-balance [overflow-wrap:anywhere]">{task.title}</SheetTitle>
             </SheetHeader>

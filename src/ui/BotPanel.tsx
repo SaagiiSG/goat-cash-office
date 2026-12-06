@@ -22,7 +22,8 @@ export interface BotPanelProps {
   /** Opens the bot's Grok chat with the text typed in (an answer carries its question id). */
   onTalk: (bot: BotId, text: string, questionId?: string) => void
   onSit: (roomId: string) => void
-  onRemove: (bot: BotId) => void
+  /** Left out while a simulation runs: a simulated bot's id may be a real bot's, and removing deletes it for real. */
+  onRemove?: (bot: BotId) => void
   onRetry: (messageId: string) => void
   onClose: () => void
 }
@@ -174,7 +175,7 @@ export function BotPanel({ snapshot, bot, now, roomOfTeam, onTalk, onSit, onRemo
             {mn.panel.sit}
           </Button>
         )}
-        {state && bot !== 'lead' && <RemoveButton name={info.nameMn} onConfirm={() => onRemove(bot)} />}
+        {state && bot !== 'lead' && onRemove && <RemoveButton name={info.nameMn} onConfirm={() => onRemove(bot)} />}
       </div>
       <ScrollArea className="min-h-0 flex-1 border-t border-border">
         <div className="space-y-2 px-4 py-3">

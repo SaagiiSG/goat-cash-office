@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ChatMessage, Snapshot } from '@shared/protocol'
+import { MAX_BOTS } from '@shared/bots'
+import type { BotState, ChatMessage, Snapshot } from '@shared/protocol'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { shiftEvent, simulateDay } from '@/state/simulate'
 import type { OfficeApi } from '@/state/useOffice'
 import { OfficeUI } from '@/ui/OfficeUI'
 
-// Dev-only: the full interface over a simulated day, no login. Open /?ui (add &login to see the login screen, &seat=<room id> to start seated).
+// Dev-only: the full interface over a simulated day, no login. Open /?ui (add &login to see the login screen, &seat=<room id> to start seated,
+// &bots=N for N bots in all, as in OfficePreview).
 export function UiPreview() {
   const params = new URLSearchParams(location.search)
   const [snapshot, setSnapshot] = useState<Snapshot>(() => {
     const s = emptySnapshot()
+    const extra = Math.min(MAX_BOTS, Math.max(8, Number(params.get('bots')) || 8)) - 8
+    const more = Array.from({ length: extra }, (_, i): BotState => ({ id: `sim-${i + 1}`, name: `Bot ${i + 1}`, team: `Баг ${Math.floor(i / 3) + 1}`, builtIn: false, status: 'idle', updatedAt: 0, arrived: true }))
     return {
       ...s,
-      bots: s.bots.map((b) => ({ ...b, arrived: params.has('onboarding') ? ['lead', 'researcher'].includes(b.id) : true, updatedAt: Date.now() })),
+      bots: [...s.bots, ...more].map((b) => ({ ...b, arrived: params.has('onboarding') ? ['lead', 'researcher'].includes(b.id) : true, updatedAt: Date.now() })),
       card: params.has('onboarding') ? { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол' } : { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга', customer: '25-35 насны ээжүүд' },
       onboarding: params.has('onboarding') ? 'asking' : 'done',
     }

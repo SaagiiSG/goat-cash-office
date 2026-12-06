@@ -43,7 +43,7 @@ export function TopBar(p: TopBarProps) {
   const state = p.simulated ? 'simulation' : p.connection === 'live' ? 'live' : p.connection === 'offline' ? 'offline' : 'connecting'
   return (
     <header className="pointer-events-none absolute inset-x-4 top-4 z-20 flex items-start justify-between gap-3">
-      <div className="panel pointer-events-auto flex h-11 items-center gap-3 rounded-full pr-2 pl-4">
+      <div className="dark glass pointer-events-auto flex h-11 items-center gap-3 rounded-full pr-2 pl-4">
         <span className="font-semibold tracking-tight">{mn.appName}</span>
         <span
           className={cn(
@@ -73,7 +73,7 @@ export function TopBar(p: TopBarProps) {
           </span>
         </span>
       </div>
-      <div className="panel pointer-events-auto flex h-11 items-center gap-1 rounded-full px-1.5">
+      <div className="dark glass pointer-events-auto flex h-11 items-center gap-1 rounded-full px-1.5">
         <Button type="button" variant="ghost" size="sm" className="rounded-full text-muted-foreground" onClick={p.onSearch}>
           <Search className="size-4" />
           <span className="hidden md:inline">{mn.search.button}</span>

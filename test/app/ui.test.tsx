@@ -7,7 +7,9 @@ import { accentFor } from '@shared/bots'
 import { parseMention } from '@/ui/mention'
 import { BotAvatar } from '@/ui/BotAvatar'
 import { Composer } from '@/ui/Composer'
-import { NowPanel } from '@/ui/NowPanel'
+import { WaitingCard } from '@/ui/BotPanel'
+import { DonePanel } from '@/ui/DonePanel'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { OfficeUI } from '@/ui/OfficeUI'
 import { renderMarkdown } from '@/ui/markdown'
 import { grokPromptUrl } from '@/ui/grokLink'
@@ -31,6 +33,7 @@ vi.mock('@/scene/OfficeScene', () => ({
   ),
 }))
 
+const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true }
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'offer', title: 'Bundle', status: 'active', startedAt: 0, updatedAt: 0, ...over })
 const withBots = (s: Snapshot, over: Partial<Record<BotState['id'], Partial<BotState>>>): Snapshot => ({
   ...s,
@@ -89,37 +92,36 @@ describe('Composer', () => {
   })
 })
 
-describe('NowPanel', () => {
-  const waiting = (q: Task['question']) => withBots({ ...emptySnapshot(), tasks: [task({ status: 'waiting', question: q })] }, { offer: { status: 'waiting' } })
+describe('WaitingCard', () => {
+  const card = (q: Task['question'], grokId?: string, onAnswer = vi.fn()) => <ul><WaitingCard task={task({ status: 'waiting', question: q })} grokId={grokId} onAnswer={onAnswer} onOpenBot={() => {}} /></ul>
 
   it('shows one button per answer option and sends the chosen one to the asking bot', async () => {
     const onAnswer = vi.fn()
-    render(<NowPanel snapshot={waiting({ id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] })} now={0} onAnswer={onAnswer} onOpenBot={() => {}} />)
+    render(card({ id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] }, undefined, onAnswer))
     await userEvent.click(screen.getByRole('button', { name: 'B' }))
     expect(onAnswer).toHaveBeenCalledWith('offer', 'B', 'q-1')
   })
 
   it('sends an answer once even when the button is pressed twice, until the bot asks something new', async () => {
     const onAnswer = vi.fn()
-    const { rerender } = render(<NowPanel snapshot={waiting({ id: 'q-1', text: 'Линк аль нь?', options: ['A', 'B'] })} now={0} onAnswer={onAnswer} onOpenBot={() => {}} />)
+    const { rerender } = render(card({ id: 'q-1', text: 'Линк аль нь?', options: ['A', 'B'] }, undefined, onAnswer))
     await userEvent.click(screen.getByRole('button', { name: 'A' }))
     await userEvent.click(screen.getByRole('button', { name: 'A' }))
     expect(onAnswer).toHaveBeenCalledTimes(1)
-    rerender(<NowPanel snapshot={waiting({ id: 'q-2', text: 'Хэзээ үргэлжлүүлэх вэ?', options: ['Үргэлжлүүл'] })} now={0} onAnswer={onAnswer} onOpenBot={() => {}} />)
+    rerender(card({ id: 'q-2', text: 'Хэзээ үргэлжлүүлэх вэ?', options: ['Үргэлжлүүл'] }, undefined, onAnswer))
     await userEvent.click(screen.getByRole('button', { name: 'Үргэлжлүүл' }))
     expect(onAnswer).toHaveBeenLastCalledWith('offer', 'Үргэлжлүүл', 'q-2')
   })
 
   it('points Grok approval cards to Grok instead of showing answer buttons', () => {
-    render(<NowPanel snapshot={waiting({ id: 'q-2', text: 'Зар эхлүүлэх үү?', approveInGrok: true })} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
+    render(card({ id: 'q-2', text: 'Зар эхлүүлэх үү?', approveInGrok: true }))
     expect(screen.getByText(/Grok апп дээр зөвшөөрнө үү/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
   })
 
   it("opens the bot's own Grok chat with the approval typed in, once the office knows its Grok id", () => {
-    const snap = withBots({ ...emptySnapshot(), tasks: [task({ id: 't-dm', status: 'waiting', question: { id: 'q-dm', text: 'Odko-д DM илгээх үү?', approveInGrok: true } })] }, { offer: { status: 'waiting', grokId: '2ad8d2db' } })
-    render(<NowPanel snapshot={snap} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
+    render(<ul><WaitingCard task={task({ id: 't-dm', status: 'waiting', question: { id: 'q-dm', text: 'Odko-д DM илгээх үү?', approveInGrok: true } })} grokId="2ad8d2db" onAnswer={() => {}} /></ul>)
     const link = screen.getByRole('link', { name: 'Grok-д зөвшөөрөх' })
     const url = new URL(link.getAttribute('href')!)
     expect(url.origin + url.pathname).toBe('https://cursor.com/grok-bot/link/v1/prompt')
@@ -128,10 +130,12 @@ describe('NowPanel', () => {
     expect(url.searchParams.get('text')).toContain('t-dm')
     expect(link).toHaveAttribute('target', '_blank')
   })
+})
 
+describe('DonePanel', () => {
   it('clamps long Mongolian titles and lets unbroken words wrap', () => {
     const long = 'Монгол '.repeat(45) + 'а'.repeat(40)
-    render(<NowPanel snapshot={withBots({ ...emptySnapshot(), tasks: [task({ title: long })] }, { offer: { status: 'working' } })} now={0} onAnswer={() => {}} onOpenBot={() => {}} />)
+    render(<DonePanel snapshot={{ ...emptySnapshot(), tasks: [task({ title: long, status: 'done' })] }} now={0} onOpen={() => {}} />)
     const title = screen.getByText(long)
     expect(title.className).toContain('line-clamp-2')
     expect(title.className).toContain('[overflow-wrap:anywhere]')
@@ -192,6 +196,7 @@ describe('OfficeUI', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] } })] }, { offer: { status: 'waiting', grokId: '2ad8d2db' } })
     render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
+    await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
     await userEvent.click(screen.getByRole('button', { name: 'B' }))
     const url = new URL(open.mock.calls[0][0] as string)
     expect(url.searchParams.get('id')).toBe('2ad8d2db')
@@ -199,11 +204,17 @@ describe('OfficeUI', () => {
     expect(url.searchParams.get('text')).toMatch(/B$/)
   })
 
-  it('keeps panels and the message box working when WebGL is unavailable', () => {
-    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+  it('keeps the roster, waiting stack, done tray and message box working when WebGL is unavailable', async () => {
+    const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?' } })] }, { offer: { status: 'waiting' } })
+    render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
     expect(screen.getByText(/3D оффисыг харуулж чадсангүй/)).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Дууссан' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Одоо' })).toBeInTheDocument()
+    expect(screen.queryByTestId('scene')).toBeNull()
+    await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+    expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
+    expect(screen.getByRole('region', { name: 'Offer' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Дууссан · 0' }))
+    expect(await screen.findByRole('dialog', { name: /Дууссан/ })).toBeInTheDocument()
     expect(screen.getByPlaceholderText(/Багтаа бичих/)).toBeInTheDocument()
   })
 
@@ -215,22 +226,121 @@ describe('OfficeUI', () => {
     expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
   })
 
-  it('lists all seven bots in the left sidebar, and clicking one opens its chat', async () => {
-    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { researcher: { status: 'working', lastText: '5 бүтээгдэхүүн шалгаж байна' } }) })} />)
-    const team = screen.getByRole('region', { name: 'Баг' })
-    expect(within(team).getAllByRole('button')).toHaveLength(7)
-    expect(within(team).getByText('5 бүтээгдэхүүн шалгаж байна')).toBeInTheDocument()
-    await userEvent.click(within(team).getByRole('button', { name: /Судлаач/ }))
-    expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
+  describe('roster rail', () => {
+    const withSales = (team = 'Борлуулалт') => {
+      const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, { researcher: { status: 'working', updatedAt: Date.now(), lastText: '5 бүтээгдэхүүн шалгаж байна' } })
+      return { ...base, bots: [...base.bots, { ...sales, team }] }
+    }
+    const roster = () => screen.getByRole('region', { name: 'Баг' })
+
+    it('lists every bot under its team heading, and a bot opens its panel', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: withSales() })} />)
+      const teams = { Стратеги: 2, 'Зах зээл': 2, Зар: 3, Борлуулалт: 1 }
+      for (const [name, n] of Object.entries(teams)) {
+        const group = within(roster()).getByRole('group', { name })
+        expect(within(group).getByRole('heading', { name })).toBeInTheDocument()
+        expect(within(group).getAllByRole('button')).toHaveLength(n)
+      }
+      await userEvent.click(within(within(roster()).getByRole('group', { name: 'Борлуулалт' })).getByRole('button', { name: /Борлуулагч/ }))
+      expect(screen.getByRole('region', { name: 'Борлуулагч' })).toBeInTheDocument()
+    })
+
+    it("names a bot, its status and its last line on hover", async () => {
+      render(<TooltipProvider><OfficeUI api={fakeApi({ snapshot: withSales() })} /></TooltipProvider>)
+      await userEvent.hover(within(roster()).getByRole('button', { name: 'Судлаач · Ажиллаж байна' }))
+      expect(await screen.findByText('5 бүтээгдэхүүн шалгаж байна')).toBeInTheDocument()
+    })
+
+    it('opens a bot from the keyboard', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: withSales() })} />)
+      within(roster()).getByRole('button', { name: /Борлуулагч/ }).focus()
+      await userEvent.keyboard('{Enter}')
+      expect(screen.getByRole('region', { name: 'Борлуулагч' })).toBeInTheDocument()
+    })
+
+    it('collapses and opens again', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: withSales() })} />)
+      await userEvent.click(within(roster()).getByRole('button', { name: 'Багийг хураах' }))
+      expect(screen.queryByRole('region', { name: 'Баг' })).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Багийг харуулах' }))
+      expect(within(roster()).getByRole('button', { name: /Борлуулагч/ })).toBeInTheDocument()
+    })
+
+    it('truncates a 30-character team name in its heading', () => {
+      const team = 'Борлуулалт ба харилцагчийн баг'
+      expect(team).toHaveLength(30)
+      render(<OfficeUI api={fakeApi({ snapshot: withSales(team) })} />)
+      expect(within(roster()).getByRole('heading', { name: team }).className).toContain('truncate')
+    })
+
+    it('hides "Оффисоос хасах" while a simulation runs, so removing a simulated bot never deletes a real one', async () => {
+      const removeBot = vi.fn(async () => true)
+      render(<OfficeUI api={fakeApi({ simulated: true, removeBot, snapshot: withSales() })} />)
+      await userEvent.click(within(roster()).getByRole('button', { name: /Борлуулагч/ }))
+      expect(screen.getByRole('region', { name: 'Борлуулагч' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Оффисоос хасах' })).toBeNull()
+    })
+  })
+
+  it('stacks one chip per waiting bot at the top, and a chip opens that bot', async () => {
+    const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?' } })] }, { offer: { status: 'waiting' }, media: { status: 'waiting' } })
+    render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
+    const stack = screen.getByRole('region', { name: 'Хүлээж байна' })
+    expect(within(stack).getAllByRole('button')).toHaveLength(2)
+    expect(within(stack).getByText('Үнийг өөрчлөх үү?')).toBeInTheDocument()
+    await userEvent.click(within(stack).getByRole('button', { name: /Зар байршуулагч/ }))
+    expect(screen.getByRole('region', { name: 'Зар байршуулагч' })).toBeInTheDocument()
+  })
+
+  it('lists finished work in the done tray, and a result opens the reader', async () => {
+    const done = task({ id: 't-d', bot: 'sales', status: 'done', title: 'Hook 10 ширхэг', result: '## Hook-ууд\n\n- нэг', updatedAt: Date.now() })
+    const base = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [done, task({ id: 't-a' })] }, {})
+    render(<OfficeUI api={fakeApi({ snapshot: { ...base, bots: [...base.bots, sales] } })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Дууссан · 1' }))
+    const tray = await screen.findByRole('dialog', { name: /Дууссан/ })
+    expect(within(tray).getByText('Өнөөдөр')).toBeInTheDocument()
+    expect(within(tray).getByText('Борлуулагч')).toBeInTheDocument() // a non-GOAT bot by its name, not its id
+    await userEvent.click(within(tray).getByRole('button', { name: /Hook 10 ширхэг/ }))
+    const reader = await screen.findByRole('dialog', { name: 'Hook 10 ширхэг' })
+    expect(within(reader).getByRole('heading', { name: 'Hook-ууд' })).toBeInTheDocument()
+    expect(within(reader).getByText('Борлуулагч')).toBeInTheDocument()
+  })
+
+  it('keeps a half-typed message in the bot panel while the panels are hidden with Cmd+B', async () => {
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+    await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+    await userEvent.type(screen.getByPlaceholderText(/Судлаач-д бичих/), 'үнийг')
+    await userEvent.keyboard('{Meta>}b{/Meta}{Meta>}b{/Meta}')
+    expect(screen.getByPlaceholderText(/Судлаач-д бичих/)).toHaveValue('үнийг')
+  })
+
+  it('shows the onboarding card beside the office until the business card is filled', () => {
+    render(<OfficeUI api={fakeApi({ snapshot: { ...emptySnapshot(), onboarding: 'asking' } })} />)
+    expect(screen.getByRole('region', { name: 'Business card' })).toBeInTheDocument()
+  })
+
+  describe('on a phone', () => {
+    beforeEach(() => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} })))
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('puts the team, the waiting bots and the done work in the sheet tabs, and a bot opens as the sheet', async () => {
+      const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?' } })] }, { offer: { status: 'waiting' }, researcher: { lastText: '5 бүтээгдэхүүн шалгаж байна' } })
+      render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Баг', expect.stringMatching(/^Хүлээж байна/), 'Дууссан'])
+      await userEvent.click(screen.getByRole('tab', { name: 'Баг' }))
+      expect(screen.getByText('5 бүтээгдэхүүн шалгаж байна')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('tab', { name: /Хүлээж байна/ }))
+      await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
+      expect(within(await screen.findByRole('dialog')).getByRole('region', { name: 'Offer' })).toBeInTheDocument()
+    })
   })
 
   describe('removing a bot from its panel', () => {
     const removeSales = async (ok: boolean) => {
       const removeBot = vi.fn(async () => ok)
       const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
-      const bots = [...base.bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
-      render(<OfficeUI api={fakeApi({ removeBot, snapshot: { ...base, bots } })} />)
-      await userEvent.keyboard('{Meta>}8{/Meta}') // the team list shows built-in bots only until the roster rail
+      render(<OfficeUI api={fakeApi({ removeBot, snapshot: { ...base, bots: [...base.bots, sales] } })} />)
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Борлуулагч/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Оффисоос хасах' }))
       await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Хасах' }))
       expect(removeBot).toHaveBeenCalledWith('sales')

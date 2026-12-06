@@ -19,12 +19,12 @@ function groups(tasks: Task[], now: number): [string, Task[]][] {
   return [mn.done.today, mn.done.yesterday, mn.done.earlier].filter((l) => out[l]).map((l) => [l, out[l]])
 }
 
-/** Left panel: finished work, newest first, grouped by day. */
+/** Finished work, newest first, grouped by day; the done tray and the phone's tab hold it and give it its title. */
 export function DonePanel({ snapshot, now, onOpen }: { snapshot: Snapshot; now: number; onOpen: (t: Task) => void }) {
   const done = snapshot.tasks.filter((t) => t.status === 'done').sort((a, b) => b.updatedAt - a.updatedAt)
+  const name = (id: string) => botInfo(id, snapshot.bots.find((b) => b.id === id)).nameMn
   return (
     <section aria-label={mn.done.title} className="flex min-h-0 flex-1 flex-col">
-      <h2 className="px-4 pt-4 pb-2 text-sm font-semibold">{mn.done.title}</h2>
       <ScrollArea className="min-h-0 flex-1">
         <div className="px-3 pb-4">
           {done.length === 0 && <p className="px-1 py-2 text-sm text-muted-foreground">{mn.done.empty}</p>}
@@ -38,14 +38,14 @@ export function DonePanel({ snapshot, now, onOpen }: { snapshot: Snapshot; now: 
                       <BotAvatar id={t.bot} size="sm" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                          <span className="font-semibold text-foreground">{botInfo(t.bot).nameMn}</span>
+                          <span className="font-semibold text-foreground">{name(t.bot)}</span>
                           <span className="tabular-nums">{hhmm(t.updatedAt)}</span>
                         </span>
                         <span className="mt-0.5 line-clamp-2 block text-sm leading-snug [overflow-wrap:anywhere]">{t.title}</span>
                         {t.handoffTo && (
                           <span className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground">
                             <ArrowRight className="size-3" aria-hidden />
-                            {mn.done.handoff(botInfo(t.handoffTo).nameMn)}
+                            {mn.done.handoff(name(t.handoffTo))}
                           </span>
                         )}
                       </span>
