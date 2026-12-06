@@ -37,7 +37,8 @@ const SCRIPT: Beat[] = [
   { at: 14000, bot: 'researcher', kind: 'done', task: 'sim-research', text: 'Санаанууд бэлэн', result: '## Шалгасан санаанууд\n\n- Санаа 1: хүсэл тод\n- Санаа 2: өрсөлдөгч олон\n- Санаа 3: шинэ механизм', handoffTo: 'creative' },
   { at: 16000, bot: 'creative', kind: 'step', task: 'sim-hooks', text: 'Гурав дахь hook', step: '3/4' },
   { at: 18000, bot: 'media', kind: 'step', task: 'sim-campaign', text: 'Төсөв тохируулж байна' },
-  { at: 20000, bot: 'coach', kind: 'start', task: 'sim-goal', title: 'Долоо хоногийн зорилго', text: 'Зорилгоо тодорхойлж байна' },
+  // a working-with meeting long enough to see (spec §10): the Lead has been free since 12 s, the coach works until 28 s
+  { at: 20000, bot: 'coach', kind: 'start', task: 'sim-goal', title: 'Долоо хоногийн зорилго', text: 'Зорилгоо тодорхойлж байна', with: ['lead'] },
   { at: 21000, bot: 'sales', kind: 'start', task: 'sim-outreach', title: 'Хэрэглэгчдэд мессеж илгээх', text: 'Жагсаалт гаргаж байна', with: ['researcher'] },
   { at: 22500, bot: 'sales', kind: 'done', task: 'sim-outreach', text: 'Мессеж бэлэн', result: '## Жагсаалт\n\n- 12 хэрэглэгч', handoffTo: 'offer' },
   { at: 24000, bot: 'creative', kind: 'done', task: 'sim-hooks', text: 'Hook бэлэн', result: '## 3 hook\n\n1. …\n2. …\n3. …', handoffTo: 'media' },

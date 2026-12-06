@@ -3,6 +3,8 @@ import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { counts, displayStatus, teamsOf } from '@/state/derive'
 import { simulateDay } from '@/state/simulate'
+import { buildLayout } from '@/scene/building/layout'
+import { placeBots } from '@/scene/motion/placement'
 
 const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', name: 'Удирдагч', team: 'Стратеги', builtIn: true, status: 'idle', updatedAt: 0, arrived: true, ...over })
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'researcher', title: 'x', status: 'active', startedAt: 0, updatedAt: 0, ...over })
@@ -105,6 +107,22 @@ describe('simulateDay with a non-GOAT bot', () => {
     const sales = events.flatMap((e) => (e.type === 'bot' && e.bot.id === 'sales' ? [e.bot] : []))
     expect(sales.length).toBeGreaterThan(0)
     expect(sales[0]).toMatchObject({ name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false })
+  })
+  it('holds a working-with meeting for at least 6 seconds (spec §10)', () => {
+    // the office as the simulation leaves it at t, placed as the scene places it, with every handoff so far still on stage
+    const placedAt = (seed: number, t: number) => {
+      let s = emptySnapshot()
+      for (const step of simulateDay(seed)) if (step.atMs <= t) s = applyEvent(s, step.event)
+      const layout = buildLayout(teamsOf(s.bots).map((x) => ({ key: x.key, name: x.name, botIds: x.bots.map((b) => b.id) })))
+      const handoffs = s.tasks.filter((x) => x.status === 'done' && x.handoffTo).map((x) => ({ key: x.id, from: x.bot, to: x.handoffTo! }))
+      return placeBots(s, layout, { now: t, handoffs, seatedRoomId: null })
+    }
+    for (const seed of [0, 1, 3, 5, 999]) {
+      const end = simulateDay(seed).at(-1)!.atMs
+      let met = 0
+      for (let t = 0; t <= end; t += 250) if (placedAt(seed, t).meetings.some((m) => m.kind === 'with')) met += 250
+      expect(met, `seed ${seed}`).toBeGreaterThanOrEqual(6000)
+    }
   })
   it('has a start with teammates, a handoff between teams and bots going idle', () => {
     const tasks = events.flatMap((e) => (e.type === 'task' ? [e.task] : []))
