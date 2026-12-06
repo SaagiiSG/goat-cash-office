@@ -100,7 +100,7 @@ The office has room for 24 bots. A new bot joins by reporting; nobody sets it up
 {"bot": "sales", "kind": "start", "task": "outreach-1", "title": "Хэрэглэгчдэд мессеж илгээх", "name": "Борлуулагч", "team": "Борлуулалт", "role": "Хэрэглэгчидтэй холбогдоно"}
 ```
 
-3. Save its Grok link so talking to it in the office opens its Grok chat: `sh /workspace/goat-office/grok-link.sh <bot id> '<grok link>'` (it must print `200`).
+3. Only after that first report (the office refuses a link for a bot it has not seen), save its Grok link so talking to it in the office opens its Grok chat: `sh /workspace/goat-office/grok-link.sh <bot id> '<grok link>'` (it must print `200`).
 
 If the office already has 24 bots, the first report is refused with `409`. Tell the member.
 

@@ -102,6 +102,8 @@ the text typed in; the member presses Enter there. That needs each bot's Grok li
 For each one run `sh /workspace/goat-office/grok-link.sh <bot id> '<link>'`; it must print `200`. One Grok bot that
 does two jobs gets the same link under both ids.
 
+A member's own bot is saved the same way: one link, by its id, once it has sent its first report.
+
 ## 7. Fill the business card
 
 Put what you already know about the member's business into the office, only facts you are sure of. The office asks

@@ -61,4 +61,14 @@ describe('bot kit', () => {
   it('has a lesson section for adding your own bot', () => {
     expect(lesson).toContain('Өөрийн bot нэмэх')
   })
+
+  it('says the first report comes before the Grok link for your own bot', () => {
+    const section = reportSkill.split('## Add your own bot')[1].split('\n## ')[0]
+    expect(section.indexOf('first report')).toBeGreaterThan(-1)
+    expect(section).toMatch(/after that first report[^\n]*grok-link\.sh/i)
+    expect(setupSkill).toMatch(/own bot[^\n]*first report/i)
+    const own = lesson.split('### Өөрийн bot нэмэх')[1].split('\n### ')[0]
+    expect(own).not.toContain('6-р алхам')
+    expect(own).toContain('grok-link.sh')
+  })
 })
