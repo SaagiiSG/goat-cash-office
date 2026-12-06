@@ -127,5 +127,26 @@ describe('bot kit', () => {
       expect(updateFile).toContain('## Connect the team')
       expect(updateFile).toContain('SendToAgent')
     })
+
+    it('fix round 1: bots check in only as the ids they report as', () => {
+      for (const t of [connect, updateFile!]) {
+        expect(t).toContain('"bot"')
+        expect(t).not.toMatch(/every office id in your own Instructions/i)
+        expect(t).toMatch(/not the ids you hand work to/i)
+        expect(t).toMatch(/skip yourself/i)
+        expect(t).toContain('failed:')
+        expect(t).toContain('/home/box/agent-data/agents/<id>/profile.json')
+      }
+      expect(updateFile).not.toContain('(see step 5)')
+    })
+
+    it('fix round 1: lesson troubleshooting and recording script match the real flow', () => {
+      const trouble = section(lesson, '### Асуудал гарвал', '\n## ')
+      expect(trouble).not.toMatch(/Бүх bot-оо холбох[^\n]*дахин/)
+      expect(trouble).toContain('Багаа оффист холбо:')
+      const script = lesson.split('## Бичлэгийн скрипт')[1]
+      expect(script).not.toMatch(/асуултад хариулахад bot-ууд/)
+      expect(script.indexOf('нэвтэрнэ')).toBeLessThan(script.indexOf('Бүх bot-оо холбох'))
+    })
   })
 })
