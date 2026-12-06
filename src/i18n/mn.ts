@@ -11,7 +11,7 @@ export const mn = {
     stale: 'Удаан чимээгүй',
   } satisfies Record<BotStatus | 'stale', string>,
   customerTag: 'Зорилтот хэрэглэгч',
-  building: { hall: 'Атриум', entrance: 'Хүлээлэг', meeting: 'Хурлын өрөө', studio: 'Claude Studio · Тун удахгүй' },
+  building: { hall: 'Атриум', entrance: 'Хүлээлэг', meeting: 'Хурлын өрөө', studio: 'Claude Studio · Тун удахгүй', free: 'Чөлөөтэй' },
   connection: { live: 'LIVE', simulation: 'СИМУЛЯЦИ', offline: 'Холболт тасарсан', connecting: 'Холбогдож байна' },
   counts: { working: 'ажиллаж байна', waiting: 'таныг хүлээж байна', idle: 'сул' },
   now: {

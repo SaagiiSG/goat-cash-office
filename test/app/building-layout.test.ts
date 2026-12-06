@@ -175,7 +175,7 @@ describe('buildLayout', () => {
     expect(count).toBe(55454)
     expect(tooBig).toEqual([])
     expect(buildLayout(teams([1])).bench.length).toBeGreaterThanOrEqual(4)
-  })
+  }, 30_000) // 55,454 layouts: ~3 s alone, past the 5 s default when both test projects run in parallel
 
   it.each(CASES)('%s: every furniture piece has a kind and a room; the card board hangs on a solid hall wall, facing in', (_, input) => {
     const l = buildLayout(input)

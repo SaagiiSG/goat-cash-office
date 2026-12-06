@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import * as THREE from 'three'
+import { TeaserCamera, TeaserScreen } from '../building/furniture'
 import type { Card, Tier } from '@shared/protocol'
 import { CUBICLES, DESKS, FLOOR, STUDIO, WAITING_ROOM, BENCH_SEATS } from '../layout'
 import { BusinessCardBoard } from './BusinessCardBoard'
@@ -119,38 +119,10 @@ export function Room({ card, tier, night }: { card: Card; tier: Tier; night: boo
       {/* Claude Studio, Drop 2 teaser */}
       <Partitions center={STUDIO.center} size={STUDIO.size} frontOpen />
       <group position={[STUDIO.center[0] + 0.6, 0, STUDIO.center[2] - 1.2]}>
-        <mesh position={[0, 1.25, 0]} castShadow>
-          <boxGeometry args={[2.6, 1.5, 0.08]} />
-          <meshStandardMaterial color="#1f1a16" roughness={0.4} />
-        </mesh>
-        <mesh position={[0, 1.27, 0.045]}>
-          <planeGeometry args={[2.4, 1.3]} />
-          <meshStandardMaterial color="#0d1422" emissive="#1e3550" emissiveIntensity={0.7} />
-        </mesh>
-        <mesh position={[0, 0.5, 0]}>
-          <boxGeometry args={[0.1, 1, 0.1]} />
-          <meshStandardMaterial color="#2a2b30" />
-        </mesh>
+        <TeaserScreen />
       </group>
       <group position={[STUDIO.center[0] - 2, 0, STUDIO.center[2] + 0.4]}>
-        {[0, 2.1, 4.2].map((a) => (
-          <mesh key={a} position={[Math.sin(a) * 0.25, 0.6, Math.cos(a) * 0.25]} rotation={[Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4]} castShadow>
-            <cylinderGeometry args={[0.02, 0.02, 1.25, 8]} />
-            <meshStandardMaterial color="#2a2b30" />
-          </mesh>
-        ))}
-        <mesh position={[0, 1.3, 0]} castShadow>
-          <boxGeometry args={[0.32, 0.2, 0.18]} />
-          <meshStandardMaterial color="#2a2b30" />
-        </mesh>
-        <mesh position={[0, 1.3, 0.13]} rotation-x={Math.PI / 2}>
-          <cylinderGeometry args={[0.07, 0.08, 0.1, 20]} />
-          <meshStandardMaterial color="#3c3f44" />
-        </mesh>
-        <mesh position={[0, 1.75, -0.1]}>
-          <torusGeometry args={[0.32, 0.03, 12, 48]} />
-          <meshStandardMaterial color="#ffffff" emissive="#fff4e0" emissiveIntensity={1.5} side={THREE.DoubleSide} />
-        </mesh>
+        <TeaserCamera />
       </group>
       <group position={[STUDIO.center[0], 1.45, STUDIO.center[2] - STUDIO.size[1] / 2 + 0.06]}>
         <Sign lines={['CLAUDE STUDIO · Тун удахгүй']} width={3.6} height={0.5} bg="#2b2118" fg="#fbf7ef" emissive={night ? 0.4 : 0} />

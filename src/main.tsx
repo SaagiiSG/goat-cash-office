@@ -18,11 +18,13 @@ const UiPreview = lazy(() => import('./dev/UiPreview').then((m) => ({ default: m
 const gallery = import.meta.env.DEV && params.has('gallery')
 const uiPreview = import.meta.env.DEV && params.has('ui')
 const office = import.meta.env.DEV && params.has('office')
+const BuildingPreview = lazy(() => import('./dev/BuildingPreview').then((m) => ({ default: m.BuildingPreview })))
+const building = import.meta.env.DEV && params.has('building')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {gallery || office ? (
-      <Suspense>{gallery ? <BotGallery /> : <OfficePreview />}</Suspense>
+    {gallery || office || building ? (
+      <Suspense>{gallery ? <BotGallery /> : building ? <BuildingPreview /> : <OfficePreview />}</Suspense>
     ) : uiPreview ? (
       <TooltipProvider>
         <Suspense>

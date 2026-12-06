@@ -20,7 +20,7 @@ export function resolveTime(t: TimeOfDay, hour = new Date().getHours()): Resolve
   return hour >= 6 && hour < 17 ? 'day' : hour >= 17 && hour < 20 ? 'evening' : 'night'
 }
 
-const LIGHT: Record<Resolved, { bg: string; sun: string; sunI: number; sunPos: [number, number, number]; hemiSky: string; hemiGround: string; hemiI: number; env: number }> = {
+export const LIGHT: Record<Resolved, { bg: string; sun: string; sunI: number; sunPos: [number, number, number]; hemiSky: string; hemiGround: string; hemiI: number; env: number }> = {
   day: { bg: '#e9dcc8', sun: '#ffe2b8', sunI: 2.4, sunPos: [14, 16, 6], hemiSky: '#fff3e0', hemiGround: '#6b4a2e', hemiI: 0.6, env: 0.45 },
   evening: { bg: '#d9a27a', sun: '#ffb070', sunI: 1.9, sunPos: [18, 7, 4], hemiSky: '#ffd2a8', hemiGround: '#4a2e1e', hemiI: 0.4, env: 0.32 },
   night: { bg: '#141a26', sun: '#8fa8ff', sunI: 0.35, sunPos: [10, 14, 8], hemiSky: '#3a4a6b', hemiGround: '#1a1410', hemiI: 0.25, env: 0.12 },

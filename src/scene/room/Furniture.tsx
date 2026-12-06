@@ -5,8 +5,8 @@ import { textTexture } from './signs'
 const WOOD = '#7a4e2c'
 const DARK = '#2a2b30'
 
-/** A desk the bot stands behind, monitor facing the bot, chair behind it. Origin = where the bot stands. */
-export function Desk({ lampOn }: { lampOn: boolean }) {
+/** A desk the bot stands behind, monitor facing the bot, chair behind it. Origin = where the bot stands. `light: false` keeps the lamp's glow but drops its point light. */
+export function Desk({ lampOn, light = true }: { lampOn: boolean; light?: boolean }) {
   return (
     <group>
       <group position={[0, 0, 0.85]}>
@@ -64,7 +64,7 @@ export function Desk({ lampOn }: { lampOn: boolean }) {
             <coneGeometry args={[0.08, 0.12, 20, 1, true]} />
             <meshStandardMaterial color="#d9a73e" metalness={0.8} roughness={0.3} side={THREE.DoubleSide} emissive={lampOn ? '#ffcf86' : '#000000'} emissiveIntensity={lampOn ? 1.2 : 0} />
           </mesh>
-          {lampOn && <pointLight position={[-0.1, 0.35, 0]} intensity={2.2} distance={3.2} decay={2} color="#ffcf86" />}
+          {lampOn && light && <pointLight position={[-0.1, 0.35, 0]} intensity={2.2} distance={3.2} decay={2} color="#ffcf86" />}
         </group>
       </group>
       {/* chair behind the bot */}
