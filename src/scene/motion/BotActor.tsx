@@ -2,7 +2,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
-import { botInfo } from '@shared/bots'
+import { accentFor, botInfo } from '@shared/bots'
 import type { BotId, BotState } from '@shared/protocol'
 import { BotTag } from '@/ui/ar/BotTag'
 import { rankOf } from '@/ui/ar/screenPositions'
@@ -97,6 +97,7 @@ export function BotActor({ bot, display, spot, planner, quality, reducedMotion, 
         <HelmetBot
           status={display}
           prop={info.prop}
+          accent={info.builtIn ? undefined : accentFor(bot.id)}
           quality={quality}
           walking={walking}
           carrying={carrying}

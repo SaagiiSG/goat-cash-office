@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { BotProp } from '@shared/bots'
 import { furRing } from './fur'
-import { botMaterials, type Quality } from './materials'
+import { accentFeather, botMaterials, type Quality } from './materials'
 import { buildMarker, type MarkerKind } from './markers'
 import { buildEnvelope, buildProp } from './props'
 import { textures } from './textures'
@@ -87,7 +87,8 @@ export interface BotParts {
   dispose(): void
 }
 
-export function buildBot(prop: BotProp | undefined, quality: Quality): BotParts {
+/** accent: a non-GOAT bot's colour (spec §5), on its feather; GOAT bots have none and keep their look. */
+export function buildBot(prop: BotProp | undefined, quality: Quality, accent?: string): BotParts {
   textures()
   const M = botMaterials(quality)
   const eyeMat = new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffd25e', emissiveIntensity: 6 })
@@ -231,7 +232,7 @@ export function buildBot(prop: BotProp | undefined, quality: Quality): BotParts 
   const curve = new THREE.CatmullRomCurve3(
     [[0, 0, 0], [0.015, 0.16, -0.03], [0.06, 0.32, -0.09], [0.14, 0.45, -0.18], [0.24, 0.53, -0.28]].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
   )
-  feather.add(mesh(featherGeo(curve, 0.2), M.feather), mesh(new THREE.TubeGeometry(curve, 40, 0.007, 6), M.quill))
+  feather.add(mesh(featherGeo(curve, 0.2), accent ? accentFeather(quality, accent) : M.feather), mesh(new THREE.TubeGeometry(curve, 40, 0.007, 6), M.quill))
   helmet.add(feather)
 
   const markers = {} as Record<MarkerKind, THREE.Group>

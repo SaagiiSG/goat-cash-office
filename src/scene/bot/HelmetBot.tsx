@@ -12,6 +12,8 @@ export type DisplayStatus = BotStatus | 'stale'
 export interface HelmetBotProps {
   status: DisplayStatus
   prop?: BotProp
+  /** A non-GOAT bot's accent colour (spec §5). */
+  accent?: string
   quality?: Quality
   lookAt?: THREE.Vector3
   walking?: boolean
@@ -34,8 +36,8 @@ const SEAT_H = 0.48 // metres: the chairs', sofas' and benches' seat height
 // In the bot's own units: the shell's bottom (y 0.08) rests on the seat, set back 12 cm onto the cushion.
 const SIT = { lift: SEAT_H / BOT_SCALE - 0.08, back: 0.12 / BOT_SCALE }
 
-export function HelmetBot({ status, prop, quality = 'high', lookAt, walking = false, carrying = false, seated = false, position, rotationY = 0, onClick, onPointerOver, onPointerOut }: HelmetBotProps) {
-  const parts = useMemo(() => buildBot(prop, quality), [prop, quality])
+export function HelmetBot({ status, prop, accent, quality = 'high', lookAt, walking = false, carrying = false, seated = false, position, rotationY = 0, onClick, onPointerOver, onPointerOut }: HelmetBotProps) {
+  const parts = useMemo(() => buildBot(prop, quality, accent), [prop, quality, accent])
   useEffect(() => () => parts.dispose(), [parts])
   const phase = useMemo(() => Math.random() * 10, [])
   const blink = useRef({ next: 1 + Math.random() * 3, at: -1 })

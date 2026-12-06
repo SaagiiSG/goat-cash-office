@@ -36,3 +36,16 @@ const sets: Partial<Record<Quality, BotMaterials>> = {}
 export function botMaterials(quality: Quality): BotMaterials {
   return (sets[quality] ??= make(quality))
 }
+
+const feathers = new Map<string, THREE.MeshStandardMaterial>()
+/** A non-GOAT bot's feather in its accent colour (spec §5), shared by every bot of that quality and colour. */
+export function accentFeather(quality: Quality, accent: string): THREE.MeshStandardMaterial {
+  const key = `${quality}${accent}`
+  let m = feathers.get(key)
+  if (!m) {
+    m = botMaterials(quality).feather.clone()
+    m.color.set(accent)
+    feathers.set(key, m)
+  }
+  return m
+}
