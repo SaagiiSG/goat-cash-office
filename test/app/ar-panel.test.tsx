@@ -11,7 +11,7 @@ import { RoomLabel } from '@/ui/ar/RoomLabel'
 import { TAG_H, declutter, placedBox, tetherPath, type TagBox } from '@/ui/ar/screenPositions'
 import { BotPanel, type BotPanelProps } from '@/ui/BotPanel'
 
-const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true }
+const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true }
 const office = (over: Partial<Snapshot> = {}, extra: BotState[] = [sales]): Snapshot => {
   const s = emptySnapshot()
   return { ...s, bots: [...s.bots.map((b) => ({ ...b, arrived: true })), ...extra], ...over }

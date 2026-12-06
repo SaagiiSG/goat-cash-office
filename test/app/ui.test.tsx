@@ -33,11 +33,12 @@ vi.mock('@/scene/OfficeScene', () => ({
   ),
 }))
 
-const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true }
+const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true }
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'offer', title: 'Bundle', status: 'active', startedAt: 0, updatedAt: 0, ...over })
+// Every bot inside and connected (reported, Grok id saved), so the connect step stays out of these tests.
 const withBots = (s: Snapshot, over: Partial<Record<BotState['id'], Partial<BotState>>>): Snapshot => ({
   ...s,
-  bots: s.bots.map((b) => ({ ...b, arrived: true, ...(over[b.id] ?? {}) })),
+  bots: s.bots.map((b) => ({ ...b, arrived: true, reported: true, grokId: `g-${b.id}`, ...(over[b.id] ?? {}) })),
 })
 const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
   snapshot: emptySnapshot(),
@@ -48,6 +49,7 @@ const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
   removeBot: vi.fn(async () => true),
   saveFacts: vi.fn(async () => {}),
   startOnboarding: vi.fn(async () => {}),
+  startConnect: vi.fn(async () => {}),
   login: vi.fn(async () => 'ok' as const),
   logout: vi.fn(async () => {}),
   startSimulation: vi.fn(),
@@ -71,7 +73,7 @@ describe('parseMention', () => {
   })
 
   it('finds a bot that joined by reporting, by name or id, ignoring case and spaces', () => {
-    const bots = [...emptySnapshot().bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
+    const bots = [...emptySnapshot().bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true, reported: true }]
     expect(parseMention('@Борлуулагч hi', bots)).toEqual({ bot: 'sales', text: 'hi' })
     expect(parseMention('@SALES hi', bots)).toEqual({ bot: 'sales', text: 'hi' })
     expect(parseMention('@media-buyer hi', bots)).toEqual({ bot: 'team', text: '@media-buyer hi' })
@@ -179,7 +181,7 @@ describe('renderMarkdown', () => {
 describe('OfficeUI', () => {
   it('jumps to the 8th bot with Cmd+8 when the office has 8 bots', async () => {
     const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
-    const bots = [...base.bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
+    const bots = [...base.bots, sales]
     render(<OfficeUI api={fakeApi({ snapshot: { ...base, bots } })} />)
     await userEvent.keyboard('{Meta>}8{/Meta}')
     expect(screen.getByRole('region', { name: 'Борлуулагч' })).toBeInTheDocument()
@@ -241,7 +243,7 @@ describe('OfficeUI', () => {
 
   it("still sends through the office chat for a bot with no Grok link, and opens the Lead's panel", async () => {
     const send = vi.fn(async () => {})
-    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: undefined } }) })} />)
     await userEvent.type(screen.getByPlaceholderText(/Багтаа бичих/), 'hello{Enter}')
     expect(send.mock.calls[0].slice(0, 2)).toEqual(['team', 'hello'])
     expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
@@ -347,7 +349,7 @@ describe('OfficeUI', () => {
   })
 
   it('shows the onboarding card beside the office until the business card is filled', () => {
-    render(<OfficeUI api={fakeApi({ snapshot: { ...emptySnapshot(), onboarding: 'asking' } })} />)
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'asking' }, {}) })} />)
     expect(screen.getByRole('region', { name: 'Business card' })).toBeInTheDocument()
   })
 

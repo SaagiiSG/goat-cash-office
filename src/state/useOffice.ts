@@ -15,6 +15,8 @@ export interface OfficeApi {
   removeBot(id: string): Promise<boolean>
   saveFacts(f: Partial<Card>): Promise<void>
   startOnboarding(): Promise<void>
+  /** Saves the connect click, so the per-role retry shows 5 minutes later on every device. */
+  startConnect(): Promise<void>
   login(password: string): Promise<'ok' | 'wrong' | 'locked'>
   logout(): Promise<void>
   startSimulation(): void
@@ -81,6 +83,11 @@ export function useOffice(): OfficeApi {
     await fetch('/api/onboarding/start', json({}))
   }, [])
 
+  const startConnect = useCallback(async () => {
+    const res = await fetch('/api/connect/start', json({})).catch(() => null)
+    if (res?.ok) apply({ type: 'connect', startedAt: ((await res.json()) as { startedAt: number }).startedAt })
+  }, [apply])
+
   const login = useCallback(async (password: string) => {
     const res = await fetch('/api/login', json({ password }))
     if (res.ok) {
@@ -114,5 +121,5 @@ export function useOffice(): OfficeApi {
   useEffect(() => stopSimulation, [stopSimulation])
 
   // Real events keep landing in `real` while a simulation plays, so nothing is lost when it stops.
-  return { snapshot: sim ?? real, connection, simulated: sim !== null, send, retry, removeBot, saveFacts, startOnboarding, login, logout, startSimulation, stopSimulation }
+  return { snapshot: sim ?? real, connection, simulated: sim !== null, send, retry, removeBot, saveFacts, startOnboarding, startConnect, login, logout, startSimulation, stopSimulation }
 }

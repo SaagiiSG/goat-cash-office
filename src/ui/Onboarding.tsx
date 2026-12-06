@@ -16,7 +16,7 @@ export interface OnboardingProps {
   leadWaitMs?: number
 }
 
-/** The Lead's welcome: one question at a time, and every answer brings a bot into the office. */
+/** The Lead's business-card questions, one at a time; bots read the answers. (Bots arrive by checking in, in ConnectTeam.) */
 export function Onboarding({ snapshot, onSave, onStart, leadWaitMs = 45_000 }: OnboardingProps) {
   const started = useRef(false)
   const [waiting, setWaiting] = useState(leadWaitMs > 0)

@@ -8,7 +8,7 @@ import type { Meeting } from '@/scene/motion/placement'
 import { mn } from '@/i18n/mn'
 
 const NOW = 1_000_000
-const bot = (id: string, name: string, team: string, over: Partial<BotState> = {}): BotState => ({ id, name, team, builtIn: false, status: 'idle', updatedAt: NOW, arrived: true, ...over })
+const bot = (id: string, name: string, team: string, over: Partial<BotState> = {}): BotState => ({ id, name, team, builtIn: false, status: 'idle', updatedAt: NOW, arrived: true, reported: true, ...over })
 const task = (id: string, owner: string, title: string, over: Partial<Task> = {}): Task => ({ id, bot: owner, title, status: 'active', startedAt: NOW, updatedAt: NOW, ...over })
 const snap = (bots: BotState[], tasks: Task[] = []): Snapshot => ({ version: 't', bots, tasks, messages: [], feed: [], card: {}, tier: 'T1', onboarding: 'done' })
 const team = (name: string, botIds: string[]) => ({ key: name.trim().toLowerCase(), name, botIds })

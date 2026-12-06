@@ -14,7 +14,7 @@ import { useLayout } from '@/scene/building/useLayout'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
-import { counts } from '@/state/derive'
+import { connectRoles, counts } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
 import { DoneTray } from './ar/DoneTray'
 import { RAIL_EDGE, RosterRail } from './ar/RosterRail'
@@ -25,6 +25,7 @@ import { CardEditor } from './CardEditor'
 import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
 import { Composer } from './Composer'
+import { ConnectTeam } from './ConnectTeam'
 import { grokPromptUrl } from './grokLink'
 import { Login } from './Login'
 import { NoWebGL } from './NoWebGL'
@@ -160,8 +161,15 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   if (!snapshot) return <div className="fixed inset-0 bg-background" aria-busy="true" />
 
   const showPanels = panels && !film
+  // Setup comes in order: connect the GOAT team first (not while a simulation plays), then any card facts still missing.
+  const connecting = !api.simulated && connectRoles(snapshot).some((r) => !r.connected)
   const onboarding = snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0
-  const aside = chatBot !== null || onboarding
+  const setup = connecting ? (
+    <ConnectTeam snapshot={snapshot} onStart={api.startConnect} />
+  ) : onboarding ? (
+    <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
+  ) : null
+  const aside = chatBot !== null || setup !== null
   // The free area the overview frames: between the rail and the panel (or a margin as wide as the rail), under the top
   // bar, above the message box and the done handle. It doesn't follow the waiting stack, so a bot starting to wait never
   // moves the camera.
@@ -245,7 +253,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           onOpenBot={(id) => setChatBot(id)}
           onOpenTask={openTask}
           onSend={sendAndOpen}
-          top={onboarding ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : undefined}
+          top={setup ?? undefined}
         />
       )}
       {phone && (
@@ -266,9 +274,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           {aside && (
             // hidden (⌘B, film) rather than unmounted, so a half-typed message survives
             <aside ref={panelRef} className={cn('dark glass absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-200', fade && [fade, 'translate-x-4'])}>
-              {botPanel || (
-                <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
-              )}
+              {botPanel || setup}
             </aside>
           )}
           <div className={cn('dark glass absolute bottom-10 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', fade)}>

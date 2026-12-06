@@ -1,5 +1,5 @@
 import { BUILT_IN, teamKey } from '@shared/bots'
-import type { BotState, BotStatus, Snapshot } from '@shared/protocol'
+import type { BotId, BotState, BotStatus, Snapshot } from '@shared/protocol'
 
 export const STALE_MS = 600_000
 
@@ -38,4 +38,12 @@ export function teamsOf(bots: BotState[]): Team[] {
     return i === -1 ? BUILT_IN.length : i
   }
   return [...teams.values()].sort((a, b) => rank(a) - rank(b)) // stable, so new teams keep snapshot order
+}
+
+/** The GOAT roles still in the office; one is connected once it has reported itself and the office holds its Grok id. */
+export function connectRoles(s: Snapshot): { id: BotId; connected: boolean }[] {
+  return BUILT_IN.flatMap(({ id }) => {
+    const b = s.bots.find((x) => x.id === id)
+    return b ? [{ id, connected: b.reported && !!b.grokId }] : []
+  })
 }
