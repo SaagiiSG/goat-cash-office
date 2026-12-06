@@ -40,7 +40,12 @@ export const MIGRATIONS: string[][] = [
 export function migrate(sql: SqlStorage): void {
   sql.exec('CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)')
   const current = (sql.exec<{ v: number }>('SELECT v FROM schema_version').toArray()[0]?.v ?? 0) as number
-  for (let i = current; i < MIGRATIONS.length; i++) for (const stmt of MIGRATIONS[i]) sql.exec(stmt)
+  for (let i = current; i < MIGRATIONS.length; i++) for (const stmt of MIGRATIONS[i]) {
+    // Older code deployed onto a newer database lowers the recorded version; skip a column that is already there.
+    const add = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(stmt)
+    if (add && sql.exec<{ name: string }>(`PRAGMA table_info(${add[1]})`).toArray().some((c) => c.name === add[2])) continue
+    sql.exec(stmt)
+  }
   sql.exec('DELETE FROM schema_version')
   sql.exec('INSERT INTO schema_version (v) VALUES (?)', MIGRATIONS.length)
 }

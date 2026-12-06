@@ -132,7 +132,8 @@ describe('ConnectTeam', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Дахин оролдох: Креатив' }))
       expect(open).toHaveBeenCalledWith(grokPromptUrl(LEAD, 'Багаа оффист холбо: creative'), '_blank', 'noopener')
-      expect(onStart).toHaveBeenCalledTimes(1)
+      expect(onStart).not.toHaveBeenCalled() // a retry only opens Grok; it must not restart the clock for the other roles
+      expect(screen.getAllByRole('button', { name: /^Дахин оролдох/ })).toHaveLength(3)
     })
 
     it('shows the retry at once for a click older than 5 minutes, and keeps no clock without a click', () => {

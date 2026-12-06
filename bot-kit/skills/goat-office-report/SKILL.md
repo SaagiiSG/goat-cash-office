@@ -89,7 +89,7 @@ Nothing to do anymore:
 {"bot": "coach", "kind": "idle"}
 ```
 
-The Lead asks you to check in (a message that starts "GOAT office check-in"). Send one `checkin` for each office id you play. It marks you as arrived and reported, adds one line to the feed, and never changes your status or task, so it is safe while you are working. Then save your own Grok bot id for that office id with `sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>`. Read the id from the folder name in your profile path, `/home/box/agent-data/agents/<id>/profile.json`, and if you can't find it, reply "not found" and never guess:
+The Lead asks you to check in (a message that starts "GOAT office check-in"). First read your own Grok bot id from the folder name in your profile path, `/home/box/agent-data/agents/<id>/profile.json`; if you can't find it, reply "not found" and never guess. Then send one `checkin` for each office id you play. It marks you as arrived and reported, adds one line to the feed, and never changes your status or task, so it is safe while you are working. Then save your Grok bot id for that office id with `sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>`:
 
 ```json
 {"bot": "researcher", "kind": "checkin"}

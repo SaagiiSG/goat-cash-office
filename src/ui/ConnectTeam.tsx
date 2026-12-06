@@ -45,11 +45,11 @@ export function ConnectTeam({ snapshot, onStart }: { snapshot: Snapshot; onStart
       // no clipboard here, or it refused: the text stays on screen to select by hand
     }
   }
-  const ask = (text: string) => {
+  const ask = (text: string, restartClock = true) => {
     // Grok opens inside the click, before anything awaits: popup blockers drop a tab opened later.
     if (leadGrokId) window.open(grokPromptUrl(leadGrokId, text), '_blank', 'noopener')
     else void copy(text)
-    onStart().catch(() => {}) // Grok is open already; a lost click time only means no retry button later
+    if (restartClock) onStart().catch(() => {}) // Grok is open already; a lost click time only means no retry button later
   }
 
   return (
@@ -98,7 +98,7 @@ export function ConnectTeam({ snapshot, onStart }: { snapshot: Snapshot; onStart
                       {mn.connect.connected}
                     </span>
                   ) : due ? (
-                    <Button type="button" size="sm" variant="secondary" className="rounded-full" aria-label={mn.connect.retryLabel(name)} onClick={() => ask(mn.connect.triggerFor(id))}>
+                    <Button type="button" size="sm" variant="secondary" className="rounded-full" aria-label={mn.connect.retryLabel(name)} onClick={() => ask(mn.connect.triggerFor(id), false)}>
                       <RotateCw aria-hidden />
                       {mn.connect.retry}
                     </Button>

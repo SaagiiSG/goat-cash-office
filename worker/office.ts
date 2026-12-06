@@ -251,7 +251,7 @@ export class Office extends DurableObject<Env> {
     this.sql.exec('UPDATE bots SET reported_at = COALESCE(reported_at, ?) WHERE id = ?', now, r.bot)
 
     if (r.kind === 'checkin') {
-      text = r.text ?? 'Оффист холбогдлоо' // only a feed line: what the bot is doing stays as it was
+      text = r.text ?? 'Оффист ирлээ' // only a feed line: what the bot is doing stays as it was
     } else if (r.kind === 'reply') {
       const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: r.bot, from: r.bot, text, at: now, state: 'sent' }
       if (r.replyTo) msg.replyTo = r.replyTo
@@ -374,22 +374,11 @@ export class Office extends DurableObject<Env> {
     const card = this.card()
     const tier = tierFromRevenue(card.revenueUsd)
     this.broadcast({ type: 'card', card, tier })
-    for (const bot of this.syncArrivals()) this.broadcast({ type: 'bot', bot })
     if (this.kv('onboarding') !== 'done' && arrivedBots(card).length === ONBOARDING_STEPS.length + 1) {
       this.setKv('onboarding', 'done')
       this.broadcast({ type: 'onboarding', state: 'done' })
     }
     return Response.json({ card, tier })
-  }
-
-  private syncArrivals(): BotState[] {
-    const arrived = new Set(arrivedBots(this.card()))
-    const changed: BotState[] = []
-    // Arrival only goes one way: a bot already inside (from the card or from reporting) never walks back out.
-    for (const id of arrived) {
-      if (this.sql.exec('UPDATE bots SET arrived = 1 WHERE id = ? AND arrived = 0 RETURNING id', id).toArray().length) changed.push(this.bot(id))
-    }
-    return changed
   }
 
   private startConnect(): Response {

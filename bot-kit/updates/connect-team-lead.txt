@@ -31,11 +31,14 @@ GOAT office check-in. Do only this, and change nothing else.
 2. For each office id you report as (the "bot" value in your own report.sh commands, for example "bot":"researcher"; a bot with two roles has two), not the ids you hand work to, run these two commands, with <office id> and <your Grok bot id> filled in:
 sh /workspace/goat-office/report.sh '{"bot":"<office id>","kind":"checkin"}'
 sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>
-3. Reply to me with one word: "done". If a command prints anything other than 204 (report.sh) or 200 (grok-link.sh), reply "failed: <the error>" instead. Do not start any task.
+3. Reply to me with one word: "done". If the first line it prints is not 204 (report.sh) or 200 (grok-link.sh), reply "failed: <the error>" instead. Do not start any task. Send no other report for this check-in: no start, step or done.
 ```
 
 5. **Retry.** For `Багаа оффист холбо: <office id>`, message only the one roster bot whose name holds that role
-   (a bot that plays two roles checks in for both). Nothing else changes.
+   (a bot that plays two roles checks in for both). Nothing else changes. Role words map to office ids: Lead→lead,
+   Coach→coach, Researcher→researcher, Offer→offer, Creative→creative, Media Buyer→media, Analyst→analyst. A retry for
+   `lead` means you check yourself in again (step 1). If you can't see that role's bot in its roster, tell the member
+   in Mongolian and give them the check-in message to paste into that bot's own Grok chat, so each bot still checks in for itself.
 6. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
    Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. The office shows who connected;
    the member can press the retry for the rest after 5 minutes.

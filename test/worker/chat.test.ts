@@ -1,6 +1,6 @@
 import { env, exports } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage, LiveEvent } from '@shared/protocol'
 import { signSession } from '../../worker/auth'
 import type { Office } from '../../worker/office'
@@ -173,6 +173,8 @@ describe("a bot's Grok link", () => {
 })
 
 describe('business card and onboarding', () => {
+  // earlier suites let bots report in; here only the Lead is inside, so a card update must not bring anyone in
+  beforeEach(() => runInDurableObject(stub(), (o: Office) => void o.ctx.storage.sql.exec("UPDATE bots SET arrived = 0 WHERE id != 'lead'")))
   it('sends the onboarding request to the Lead and moves to asking', async () => {
     const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
     expect((await call('/onboarding/start', 'POST', {})).status).toBe(200)
@@ -180,14 +182,14 @@ describe('business card and onboarding', () => {
     expect((await runInDurableObject(stub(), (o: Office) => o.snapshot())).onboarding).toBe('asking')
   })
 
-  it('records facts from the Lead with source lead and brings in the Researcher', async () => {
+  it('records facts from the Lead with source lead and does not walk the Researcher in (arrival is by reporting)', async () => {
     expect((await call('/card', 'PUT', { facts: { sell: 'Арьсан цүнх', channel: 'FB/IG', country: 'Монгол' } }, 'bot')).status).toBe(200)
     const { snapshot, source } = await runInDurableObject(stub(), (o: Office) => ({
       snapshot: o.snapshot(),
       source: o.ctx.storage.sql.exec("SELECT source FROM card WHERE key = 'sell'").one().source,
     }))
     expect(source).toBe('lead')
-    expect(snapshot.bots.find((b) => b.id === 'researcher')?.arrived).toBe(true)
+    expect(snapshot.bots.find((b) => b.id === 'researcher')?.arrived).toBe(false)
   })
 
   it('sets tier T2 from 10,000 USD revenue', async () => {
@@ -204,6 +206,6 @@ describe('business card and onboarding', () => {
     await call('/card', 'PUT', { facts: { adSpendUsd: 500, problem: 'Зар үнэтэй', goal: 'Сард 20 захиалга', customer: '25-35 насны ээжүүд' } })
     const s = await runInDurableObject(stub(), (o: Office) => o.snapshot())
     expect(s.onboarding).toBe('done')
-    expect(s.bots.every((b) => b.arrived)).toBe(true)
+    expect(s.bots.filter((b) => b.arrived).map((b) => b.id)).toEqual(['lead'])
   })
 })

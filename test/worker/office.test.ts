@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { LiveEvent, ReportIn, Snapshot } from '@shared/protocol'
 import { signSession } from '../../worker/auth'
 import { validateReport, type Office } from '../../worker/office'
-import { migrate } from '../../worker/schema'
+import { MIGRATIONS, migrate } from '../../worker/schema'
 import '../../worker/index'
 
 const stub = () => env.OFFICE.get(env.OFFICE.idFromName('office'))
@@ -351,6 +351,20 @@ describe('upgrading an office from version 2', () => {
   })
 })
 
+describe('rolling back to older code', () => {
+  beforeEach(freshBots)
+  it('a v4 database whose version row says 2 migrates without throwing, keeps its data and ends at v4', async () => {
+    const out = await runInDurableObject(stub(), (o: Office) => {
+      const sql = o.ctx.storage.sql
+      sql.exec("INSERT INTO tasks (id, bot, title, status, started_at, updated_at) VALUES ('t-keep', 'media', 'x', 'active', 1, 1)")
+      sql.exec('UPDATE schema_version SET v = 2')
+      migrate(sql)
+      return { v: sql.exec('SELECT v FROM schema_version').one().v, tasks: sql.exec('SELECT id FROM tasks').toArray().map((r) => r.id) }
+    })
+    expect(out).toEqual({ v: MIGRATIONS.length, tasks: ['t-keep'] })
+  })
+})
+
 describe('v4: the office knows which bots have reported', () => {
   beforeEach(freshBots)
 
@@ -381,7 +395,7 @@ describe('v4: the office knows which bots have reported', () => {
     expect(s.bots.find((b) => b.id === 'coach')).toMatchObject({ status: 'working', taskId: 't1', reported: true, arrived: true, lastText: 'ажил' })
     const lines = s.feed.filter((f) => f.kind === 'checkin')
     expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatchObject({ bot: 'coach', text: 'Оффист холбогдлоо' })
+    expect(lines[0]).toMatchObject({ bot: 'coach', text: 'Оффист ирлээ' })
   })
 
   it('checkin from an unknown valid id registers it, under the same cap and tombstone rules', async () => {

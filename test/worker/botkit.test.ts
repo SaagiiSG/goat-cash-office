@@ -107,6 +107,22 @@ describe('bot kit', () => {
       expect(section(setupSkill, '## 5.', '\n## 6.')).toMatch(/grok-link\.sh lead/)
     })
 
+    it('pins the review fixes: success check, no other reports, role names, roster cut-off, check-in order', () => {
+      for (const t of [connect, updateFile!]) {
+        expect(t).toMatch(/first line it prints is not 204 \(report\.sh\) or 200 \(grok-link\.sh\)/)
+        expect(t).not.toContain('prints anything other than')
+        expect(t).toContain('Send no other report for this check-in: no start, step or done.')
+        const flat = t.replace(/\s+/g, ' ')
+        expect(flat).toContain('Lead→lead, Coach→coach, Researcher→researcher, Offer→offer, Creative→creative, Media Buyer→media, Analyst→analyst')
+        expect(flat).toMatch(/retry for `lead` means you check yourself in again/)
+        expect(flat).toMatch(/can't see that role's bot in its roster.*paste into that bot's own Grok chat/)
+      }
+      const para = reportSkill.split('\n').find((l) => l.startsWith('The Lead asks you to check in'))!
+      expect(para.indexOf('First read your own Grok bot id')).toBeGreaterThan(-1)
+      expect(para.indexOf('First read your own Grok bot id')).toBeLessThan(para.indexOf('send one `checkin`'))
+      expect(para.indexOf('send one `checkin`')).toBeLessThan(para.indexOf('grok-link.sh'))
+    })
+
     it('documents the checkin kind with a valid example', () => {
       const kinds = jsonBlocks(reportSkill).map((b) => JSON.parse(b))
       const ex = kinds.find((r) => r.kind === 'checkin')
