@@ -62,6 +62,12 @@ describe('bot kit', () => {
     expect(lesson).toContain('Өөрийн bot нэмэх')
   })
 
+  it("gives your own bot's full id rule in the lesson: starts with a letter, up to 32 characters", () => {
+    const own = lesson.split('### Өөрийн bot нэмэх')[1].split('\n### ')[0]
+    expect(own).toMatch(/үсгээр эхэл/)
+    expect(own).toMatch(/32 тэмдэгт/)
+  })
+
   it('says the first report comes before the Grok link for your own bot', () => {
     const section = reportSkill.split('## Add your own bot')[1].split('\n## ')[0]
     expect(section.indexOf('first report')).toBeGreaterThan(-1)
