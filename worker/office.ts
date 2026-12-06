@@ -226,6 +226,13 @@ export class Office extends DurableObject<Env> {
 
   // ---------- writes ----------
 
+  /** Bots pick their own task ids, so a teammate's id is already taken: B's report goes to `B:<task>`. Bot ids can't hold `:`. */
+  private taskIdFor(r: ReportIn): string {
+    if (!r.task) return `t-${crypto.randomUUID()}`
+    const owner = this.task(r.task)?.bot
+    return owner && owner !== r.bot ? `${r.bot}:${r.task}` : r.task
+  }
+
   /** Apply one validated report. Returns the events to broadcast, or [] when it was a duplicate. */
   ingest(r: ReportIn, now = Date.now()): LiveEvent[] {
     const events: LiveEvent[] = []
@@ -252,7 +259,7 @@ export class Office extends DurableObject<Env> {
     } else if (r.kind === 'idle') {
       this.sql.exec("UPDATE bots SET status = 'idle', updated_at = ? WHERE id = ?", now, r.bot)
     } else {
-      const id = r.task ?? `t-${crypto.randomUUID()}`
+      const id = this.taskIdFor(r)
       const prev = this.task(id)
       if (r.kind === 'done' && prev?.status === 'done' && prev.result === r.result) return []
       const status: Task['status'] = r.kind === 'done' ? 'done' : r.kind === 'waiting' ? 'waiting' : r.kind === 'error' ? 'error' : 'active'

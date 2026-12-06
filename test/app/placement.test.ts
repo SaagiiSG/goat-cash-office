@@ -68,6 +68,13 @@ describe('meetings', () => {
     expect(p.meetings).toEqual([])
     expect(p.spot.a1.pos).toEqual(l.bench[0].pos)
   })
+  it('two bots that each report the same task id (scoped for the second) still meet', () => {
+    const bots = [...A, ...B]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('shared', 'a1', { with: ['b1'] }), task('b1:shared', 'b1', { with: ['a1'] })]), l, ctx())
+    expect(p.meetings).toHaveLength(1)
+    expect(p.meetings[0]).toMatchObject({ kind: 'with', botIds: expect.arrayContaining(['a1', 'b1']) })
+  })
   it('handoff beats with', () => {
     const bots = [...A.map((b) => ({ ...b, status: 'working' as const })), ...B]
     const l = layoutOf(bots)

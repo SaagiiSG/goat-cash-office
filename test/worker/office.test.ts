@@ -107,6 +107,37 @@ describe('reports', () => {
   })
 })
 
+describe('two bots on the same task id', () => {
+  const start = async () => {
+    await report({ bot: 'researcher', kind: 'start', task: 'shared', title: 'Нэг ажил', with: ['creative'] })
+    await report({ bot: 'creative', kind: 'start', task: 'shared', title: 'Нэг ажил', with: ['researcher'] })
+  }
+  it('gives the second bot its own task, so both lists name each other', async () => {
+    await start()
+    const s = await snapshot()
+    expect(s.tasks.filter((t) => t.id === 'shared' || t.id.endsWith(':shared'))).toHaveLength(2)
+    expect(s.tasks.find((t) => t.id === 'shared')).toMatchObject({ bot: 'researcher', with: ['creative'] })
+    expect(s.tasks.find((t) => t.id === 'creative:shared')).toMatchObject({ bot: 'creative', with: ['researcher'] })
+    expect(s.bots.find((b) => b.id === 'creative')?.taskId).toBe('creative:shared')
+  })
+  it('keeps the second bot done off the first bot task', async () => {
+    await start()
+    await report({ bot: 'creative', kind: 'done', task: 'shared', result: 'B дүн' })
+    const s = await snapshot()
+    expect(s.tasks.find((t) => t.id === 'shared')).toMatchObject({ status: 'active' })
+    expect(s.tasks.find((t) => t.id === 'shared')?.result).toBeUndefined()
+    expect(s.tasks.find((t) => t.id === 'creative:shared')).toMatchObject({ status: 'done', result: 'B дүн' })
+  })
+  it('updates the same scoped task on the second bot next report', async () => {
+    await start()
+    await report({ bot: 'creative', kind: 'step', task: 'shared', step: 'алхам 2' })
+    const s = await snapshot()
+    expect(s.tasks.filter((t) => t.id.endsWith(':shared'))).toHaveLength(1)
+    expect(s.tasks.find((t) => t.id === 'creative:shared')?.step).toBe('алхам 2')
+    expect(s.tasks.find((t) => t.id === 'shared')?.bot).toBe('researcher')
+  })
+})
+
 describe('a handoff to a bot that is not in the office', () => {
   it('keeps the report and drops the handoff', async () => {
     expect((await report({ bot: 'lead', kind: 'done', task: 't-h', title: 'x', result: 'ok', handoffTo: 'nobody' })).status).toBe(204)
