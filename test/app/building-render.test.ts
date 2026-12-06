@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
-import { buildLayout, type Layout, type WallSeg } from '@/scene/building/layout'
-import { CUT_H, WALL_H, cutHeight } from '@/scene/building/cutaway'
+import { buildLayout, type Layout, type Rect, type Vec3, type WallSeg } from '@/scene/building/layout'
+import { CUT_H, WALL_H, cutHeight, hides, sightPoints, wallHeight } from '@/scene/building/cutaway'
 import { screenLines } from '@/scene/building/screens'
 import type { Meeting } from '@/scene/motion/placement'
 import { mn } from '@/i18n/mn'
@@ -35,6 +35,51 @@ describe('cutHeight', () => {
     expect(cutHeight(glass, behind, center)).toBe(WALL_H)
     expect(cutHeight(back, behind, center)).toBe(CUT_H)
     expect(cutHeight(side, [-20, 14, -8], center)).toBe(CUT_H)
+  })
+})
+
+describe('walls that hide another room', () => {
+  // The E wing's south window wall (z = 3); the SE wing's desk lies beyond it at z = 10.
+  const wall: WallSeg = { a: [8, 3], b: [16, 3], kind: 'outer', windows: true }
+  const own: Vec3 = [12, 0, -1]
+  const desk: Vec3 = [12, 0.8, 10]
+  const low: Vec3 = [12, 3, -30]
+
+  it("a wall between a low camera and a neighbouring room's desk is cut", () => {
+    expect(hides(wall, low, desk)).toBe(true)
+    expect(cutHeight(wall, low, own)).toBe(WALL_H) // its own room alone would keep it up
+    expect(wallHeight(wall, low, own, [desk])).toBe(CUT_H)
+  })
+  it('a wall behind the room, beside the sight line, or cleared from above stays up', () => {
+    expect(hides({ ...wall, a: [8, 14], b: [16, 14] }, low, desk)).toBe(false)
+    expect(hides({ ...wall, a: [20, 3], b: [28, 3] }, low, desk)).toBe(false)
+    expect(hides(wall, [12, 60, -30], desk)).toBe(false)
+    expect(wallHeight(wall, [12, 60, -30], own, [desk])).toBe(WALL_H)
+  })
+
+  const l = buildLayout([2, 2, 3, 3, 2].map((n, i) => team(`Баг ${i + 1}`, Array.from({ length: n }, (_, j) => `t${i}-${j}`))))
+  const mid = (r: Rect): Vec3 => [(r.minX + r.maxX) / 2, 0, (r.minZ + r.maxZ) / 2]
+  const b = l.bounds
+  const [cx, cz] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2]
+  const points = sightPoints(l)
+
+  it("from behind at the default 38° tilt, the walls in front of the SE and SW wings' tables are cut", () => {
+    const d = 40 // the dev page's fitted distance for this office
+    const cam: Vec3 = [cx, 0.4 + 0.616 * d, cz - 0.788 * d]
+    const e = room(l, 'wing:баг 3')
+    const eSouth = e.walls.find((w) => w.a[1] === e.rect.maxZ && w.b[1] === e.rect.maxZ && w.windows)!
+    expect(cutHeight(eSouth, cam, mid(e.rect))).toBe(WALL_H) // its own room alone would keep it up
+    expect(wallHeight(eSouth, cam, mid(e.rect), points)).toBe(CUT_H)
+    const hall = room(l, 'hall')
+    const west = hall.walls.find((w) => w.a[0] === hall.rect.minX && w.b[0] === hall.rect.minX)!
+    expect(wallHeight(west, cam, mid(hall.rect), points)).toBe(CUT_H)
+  })
+  it("from the default view, the SW and SE wings' glass walls on the hall stay up", () => {
+    const cam: Vec3 = [cx, 0.4 + 0.616 * 40, cz + 0.788 * 40]
+    for (const id of ['wing:баг 4', 'wing:баг 5']) {
+      const r = room(l, id)
+      for (const w of r.walls.filter((x) => x.kind === 'glass')) expect(wallHeight(w, cam, mid(r.rect), points)).toBe(WALL_H)
+    }
   })
 })
 

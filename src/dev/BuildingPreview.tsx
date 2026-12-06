@@ -29,12 +29,12 @@ function fakeOffice(n: number): { snapshot: Snapshot; meetings: Meeting[] } {
   return { snapshot: { ...s, bots, tasks, card, onboarding: 'done' }, meetings: [{ key: 'm-1', roomId: 'meeting', botIds: ['researcher', 'creative'], kind: 'with' }] }
 }
 
-/** How far back a camera ~38° above the front (like the office overview) must sit to see every corner of the building. */
-function fitDistance(b: Rect, cx: number, cz: number, aspect: number) {
+/** How far back a camera looking along `dir` (unit, from the target) must sit to see every corner of the building. */
+function fitDistance(b: Rect, cx: number, cz: number, aspect: number, dir: [number, number, number]) {
   const cam = new THREE.PerspectiveCamera(40, aspect, 0.5, 400)
   const corners = [b.minX, b.maxX].flatMap((x) => [b.minZ, b.maxZ].flatMap((z) => [0, 2.8].map((y) => new THREE.Vector3(x, y, z))))
   const fits = (d: number) => {
-    cam.position.set(cx, 0.4 + 0.616 * d, cz + 0.788 * d)
+    cam.position.set(cx + dir[0] * d, 0.4 + dir[1] * d, cz + dir[2] * d)
     cam.lookAt(cx, 0.4, cz)
     cam.updateMatrixWorld()
     return corners.every((p) => {
@@ -47,7 +47,7 @@ function fitDistance(b: Rect, cx: number, cz: number, aspect: number) {
   return d
 }
 
-// Dev-only: the generated building alone, for visual checks. Open /?building&bots=7|12|24&time=day|night&q=low&az=0..359
+// Dev-only: the generated building alone, for visual checks. Open /?building&bots=7|12|24&time=day|night&q=low&az=0..359&tilt=10..80
 export function BuildingPreview() {
   const params = new URLSearchParams(location.search)
   const n = Math.min(MAX_BOTS, Math.max(7, Number(params.get('bots')) || 7))
@@ -66,13 +66,16 @@ export function BuildingPreview() {
   }, [snapshot])
   const b = layout.bounds
   const [cx, cz] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2]
-  const d = fitDistance(b, cx, cz, innerWidth / innerHeight)
-  const az = (Number(params.get('az')) || 0) * (Math.PI / 180) // &az=180 looks from the back, to check the cutaway
+  // default: about 38° above the front, like the office overview; &az=180 looks from the back, &tilt=15 from low down
+  const az = (Number(params.get('az')) || 0) * (Math.PI / 180)
+  const tilt = (Number(params.get('tilt')) || 38) * (Math.PI / 180)
+  const dir: [number, number, number] = [Math.sin(az) * Math.cos(tilt), Math.sin(tilt), Math.cos(az) * Math.cos(tilt)]
+  const d = fitDistance(b, cx, cz, innerWidth / innerHeight, dir)
   const sun = Math.hypot(...L.sunPos)
   const reach = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 3
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
-      <Canvas shadows camera={{ position: [cx + Math.sin(az) * 0.788 * d, 0.4 + 0.616 * d, cz + Math.cos(az) * 0.788 * d], fov: 40, near: 0.5, far: 260 }} dpr={quality === 'high' ? [1, 2] : [1, 1.5]} gl={{ antialias: quality === 'low' }} onCreated={({ gl }) => Object.assign(window, { __gl: gl })}>
+      <Canvas shadows camera={{ position: [cx + dir[0] * d, 0.4 + dir[1] * d, cz + dir[2] * d], fov: 40, near: 0.5, far: 260 }} dpr={quality === 'high' ? [1, 2] : [1, 1.5]} gl={{ antialias: quality === 'low' }} onCreated={({ gl }) => Object.assign(window, { __gl: gl })}>
         <color attach="background" args={[L.bg]} />
         <RoomEnv intensity={L.env} />
         <hemisphereLight args={[L.hemiSky, L.hemiGround, L.hemiI]} />

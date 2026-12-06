@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Quality } from '../bot/materials'
-import { CUT_H, WALL_H, cutHeight } from './cutaway'
+import { CUT_H, WALL_H, sightPoints, wallHeight } from './cutaway'
 import type { Layout, Rect, Vec3, WallSeg } from './layout'
 
 const T = { outer: 0.2, glass: 0.07 }
@@ -17,7 +17,6 @@ const MATS: Mat[] = ['wall', 'trim', 'frame', 'glass', 'pane', 'frost']
 interface Box { s0: number; s1: number; y0: number; y1: number; t: number; m: Mat }
 
 export const centerOf = (r: Rect): Vec3 => [(r.minX + r.maxX) / 2, 0, (r.minZ + r.maxZ) / 2]
-const touches = (r: Rect, x: number, z: number) => x > r.minX - 1e-6 && x < r.maxX + 1e-6 && z > r.minZ - 1e-6 && z < r.maxZ + 1e-6
 const lengthOf = (w: WallSeg) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])
 /** Distance of p along the wall from a, and how far off its line p is. */
 function along(w: WallSeg, x: number, z: number) {
@@ -156,12 +155,9 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
         const capMat: Mat = w.kind === 'glass' ? 'frame' : 'trim'
         // the cap rides the top of the wall; over a door it belongs to the upper part, so a cut wall leaves the doorway open
         if (w.door) upper.push({ s0: dc - w.door.width / 2, s1: dc + w.door.width / 2, y0: WALL_H - 0.04, y1: WALL_H, t, m: capMat })
-        // a solid wall between two rooms is cut for either room, so neither room's desks hide behind it
-        const [mx, mz] = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]
-        const neighbours = w.kind === 'outer' && !w.windows ? layout.rooms.filter((o) => o !== r && o.kind !== 'hall' && touches(o.rect, mx, mz)) : []
         return {
           wall: w,
-          centers: [r, ...neighbours].map((o) => centerOf(o.rect)),
+          center: centerOf(r.rect),
           angle: Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]),
           upper: merge(upper, undefined, CUT_H),
           cap: merge(gaps.map(([s0, s1]) => ({ s0, s1, y0: -0.04, y1: 0, t, m: capMat })))[capMat]!,
@@ -177,7 +173,7 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
       world[m] = mergeGeometries(gs)
       gs.forEach((g) => g.dispose())
     }
-    return { walls, world }
+    return { walls, world, points: sightPoints(layout) }
   }, [layout, hi])
   useEffect(
     () => () => {
@@ -193,7 +189,7 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
     built.walls.forEach((w, i) => {
       const r = refs.current[i]
       if (!r?.upper || !r.cap) return
-      r.h = approach(r.h, Math.min(...w.centers.map((c) => cutHeight(w.wall, cam, c))), dt)
+      r.h = approach(r.h, wallHeight(w.wall, cam, w.center, built.points), dt)
       r.upper.visible = r.h > CUT_H + 0.01
       r.upper.scale.y = Math.max(1e-3, (r.h - CUT_H) / (WALL_H - CUT_H))
       r.cap.position.y = r.h
@@ -235,10 +231,11 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
 export function WallMount({ layout, at, children }: { layout: Layout; at: Vec3; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null)
   const host = useMemo(() => wallAt(layout, at), [layout, at])
+  const points = useMemo(() => sightPoints(layout), [layout])
   const h = useRef(WALL_H)
   useFrame(({ camera }, dt) => {
     if (!host || !ref.current) return
-    h.current = approach(h.current, cutHeight(host.wall, [camera.position.x, camera.position.y, camera.position.z], host.center), dt)
+    h.current = approach(h.current, wallHeight(host.wall, [camera.position.x, camera.position.y, camera.position.z], host.center, points), dt)
     ref.current.visible = h.current > WALL_H - 0.3
   })
   return <group ref={ref}>{children}</group>
