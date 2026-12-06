@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest'
+import type { BotState, Snapshot, Task } from '@shared/protocol'
+import { teamKey } from '@shared/bots'
+import { buildLayout, type Layout, type Seat } from '@/scene/building/layout'
+import { placeBots, type PlaceContext } from '@/scene/motion/placement'
+
+const NOW = 1_000_000
+const bot = (id: string, team: string, over: Partial<BotState> = {}): BotState => ({ id, name: id, team, builtIn: false, status: 'idle', updatedAt: NOW, arrived: true, ...over })
+const task = (id: string, owner: string, over: Partial<Task> = {}): Task => ({ id, bot: owner, title: id, status: 'active', startedAt: NOW, updatedAt: NOW, ...over })
+const snap = (bots: BotState[], tasks: Task[] = []): Snapshot => ({ version: 't', bots, tasks, messages: [], feed: [], card: {}, tier: 'free', onboarding: 'done' }) as unknown as Snapshot
+const layoutOf = (bots: BotState[]): Layout => {
+  const m = new Map<string, { key: string; name: string; botIds: string[] }>()
+  for (const b of bots) {
+    const key = teamKey(b.team)
+    const t = m.get(key) ?? { key, name: b.team, botIds: [] }
+    t.botIds.push(b.id)
+    m.set(key, t)
+  }
+  return buildLayout([...m.values()])
+}
+const ctx = (over: Partial<PlaceContext> = {}): PlaceContext => ({ now: NOW, handoffs: [], seatedRoomId: null, ...over })
+const same = (a: Seat, b: Seat) => a.pos[0] === b.pos[0] && a.pos[2] === b.pos[2]
+const room = (l: Layout, id: string) => l.rooms.find((r) => r.id === id)!
+const isAt = (s: Seat, seats: Seat[]) => seats.some((c) => same(c, s))
+
+const A = [bot('a1', 'Алфа'), bot('a2', 'Алфа'), bot('a3', 'Алфа')]
+const B = [bot('b1', 'Бета'), bot('b2', 'Бета')]
+
+describe('placeBots priority', () => {
+  it('not arrived is outside, even when waiting or in a meeting', () => {
+    const bots = [bot('a1', 'Алфа', { arrived: false, status: 'waiting' }), bot('a2', 'Алфа')]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx())
+    expect(p.spot.a1.pos).toEqual(l.outside)
+    expect(p.spot.a1.seated).toBe(false)
+  })
+  it('waiting goes to the bench in bot order', () => {
+    const bots = A.map((b) => ({ ...b, status: 'waiting' as const }))
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx())
+    bots.forEach((b, i) => expect(p.spot[b.id].pos).toEqual(l.bench[i].pos))
+    expect(p.spot.a1.seated).toBe(true)
+  })
+  it('working, error and stale sit at their desk; idle goes to the lounge', () => {
+    const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа', { status: 'error' }), bot('a3', 'Алфа', { status: 'working', updatedAt: NOW - 700_000 }), bot('a4', 'Алфа')]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx())
+    for (const id of ['a1', 'a2', 'a3']) expect(p.spot[id].pos).toEqual(l.desks[id].pos)
+    expect(p.spot.a4.pos).toEqual(l.lounge[0].pos)
+  })
+  it('a bot whose team changed sits in its new wing', () => {
+    const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа'), bot('b1', 'Бета')]
+    const moved = bots.map((b) => (b.id === 'a1' ? { ...b, team: 'Бета' } : b))
+    const l = layoutOf(moved)
+    const p = placeBots(snap(moved), l, ctx())
+    expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
+    const w = room(l, l.roomOfTeam[teamKey('Бета')])
+    const mt = placeBots(snap(moved.map((b) => (b.id === 'a1' ? { ...b, status: 'idle' as const } : b)), []), l, ctx({ seatedRoomId: w.id }))
+    expect(isAt(mt.spot.a1, w.table!.chairs)).toBe(true)
+  })
+})
+
+describe('meetings', () => {
+  it('waiting beats with, and the task keeps its with', () => {
+    const bots = [bot('a1', 'Алфа', { status: 'waiting' }), bot('a2', 'Алфа', { status: 'working' })]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('t1', 'a1', { status: 'waiting', with: ['a2'] })]), l, ctx())
+    expect(p.meetings).toEqual([])
+    expect(p.spot.a1.pos).toEqual(l.bench[0].pos)
+  })
+  it('handoff beats with', () => {
+    const bots = [...A.map((b) => ({ ...b, status: 'working' as const })), ...B]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['a2', 'b1'] })]), l, ctx({ handoffs: [{ key: 'h', from: 'a1', to: 'a2' }] }))
+    expect(p.meetings.map((m) => [m.key, m.kind, m.botIds])).toEqual([['h', 'handoff', ['a1', 'a2']]])
+  })
+  it('handoff skips a receiver that has not arrived or is waiting', () => {
+    const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа', { arrived: false }), bot('a3', 'Алфа', { status: 'waiting' })]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx({ handoffs: [{ key: 'h', from: 'a1', to: 'a2' }, { key: 'g', from: 'a1', to: 'a3' }, { key: 'u', from: 'a1', to: 'zz' }] }))
+    expect(p.meetings).toEqual([])
+  })
+  it('same-team meeting sits at the wing table', () => {
+    const bots = A.map((b) => ({ ...b, status: 'working' as const }))
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['a2', 'a3'] })]), l, ctx())
+    const w = room(l, l.roomOfTeam[teamKey('Алфа')])
+    expect(p.meetings).toEqual([{ key: 't1', roomId: w.id, botIds: ['a1', 'a2', 'a3'], kind: 'with' }])
+    for (const id of ['a1', 'a2', 'a3']) expect(isAt(p.spot[id], w.table!.chairs)).toBe(true)
+  })
+  it('cross-team meeting uses the meeting room', () => {
+    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const }))
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['b1'] })]), l, ctx())
+    expect(p.meetings[0].roomId).toBe('meeting')
+    for (const id of ['a1', 'b1']) expect(isAt(p.spot[id], room(l, 'meeting').table!.chairs)).toBe(true)
+  })
+  it('a second cross-team meeting goes to the owner table, extra guests standing', () => {
+    const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа'), bot('b1', 'Бета'), bot('b2', 'Бета'), bot('c1', 'Гама'), bot('c2', 'Гама'), bot('c3', 'Гама'), bot('c4', 'Гама')]
+    const l = layoutOf(bots)
+    const tasks = [task('t1', 'a1', { with: ['b1'], updatedAt: NOW }), task('t2', 'c1', { with: ['a2', 'b2', 'c2', 'c3'], updatedAt: NOW - 5 })]
+    const p = placeBots(snap(bots, tasks), l, ctx())
+    expect(p.meetings.map((m) => m.roomId)).toEqual(['meeting', l.roomOfTeam[teamKey('Гама')]])
+    const t = room(l, l.roomOfTeam[teamKey('Гама')]).table!
+    expect(isAt(p.spot.c1, t.chairs)).toBe(true)
+    expect(isAt(p.spot.a2, t.guestChairs)).toBe(true)
+    expect(isAt(p.spot.b2, t.guestChairs)).toBe(true)
+    expect(isAt(p.spot.c2, t.chairs)).toBe(true)
+    expect(p.spot.c3.seated).toBe(true)
+  })
+  it('guests beyond the guest chairs stand', () => {
+    const bots = [bot('a1', 'Алфа'), bot('b1', 'Бета'), bot('b2', 'Бета'), bot('c1', 'Гама'), bot('c2', 'Гама'), bot('d1', 'Дельта'), bot('d2', 'Дельта'), bot('d3', 'Дельта')]
+    const l = layoutOf(bots)
+    const tasks = [task('t1', 'a1', { with: ['b1'], updatedAt: NOW }), task('t2', 'c1', { with: ['b2', 'd1', 'd2', 'd3'], updatedAt: NOW - 5 })]
+    const p = placeBots(snap(bots, tasks), l, ctx())
+    const t = room(l, l.roomOfTeam[teamKey('Гама')]).table!
+    const standing = ['b2', 'd1', 'd2', 'd3'].filter((id) => isAt(p.spot[id], t.standing))
+    expect(standing.length).toBe(2)
+    expect(standing.every((id) => !p.spot[id].seated)).toBe(true)
+  })
+  it('two active with tasks: the newest wins the shared bot', () => {
+    const bots = [...A, ...B].map((b) => ({ ...b, status: 'working' as const }))
+    const l = layoutOf(bots)
+    const tasks = [task('old', 'a1', { with: ['b1'], updatedAt: NOW - 10 }), task('new', 'b2', { with: ['b1', 'a3'], updatedAt: NOW })]
+    const p = placeBots(snap(bots, tasks), l, ctx())
+    expect(p.meetings.find((m) => m.botIds.includes('b1'))!.key).toBe('new')
+    expect(p.meetings.filter((m) => m.botIds.includes('b1')).length).toBe(1)
+    expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
+  })
+  it('unknown, not-arrived and waiting bots in with are skipped; a lone owner just works', () => {
+    const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа', { arrived: false }), bot('a3', 'Алфа', { status: 'waiting' })]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('t1', 'a1', { with: ['a2', 'zz', 'a3', 'a1'] })]), l, ctx())
+    expect(p.meetings).toEqual([])
+    expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
+  })
+  it('stale, done and error tasks hold no meeting', () => {
+    const bots = A.map((b) => ({ ...b, status: 'working' as const }))
+    const l = layoutOf(bots)
+    const stale = bots.map((b) => (b.id === 'a1' ? { ...b, updatedAt: NOW - 700_000 } : b))
+    expect(placeBots(snap(stale, [task('t1', 'a1', { with: ['a2'] })]), l, ctx()).meetings).toEqual([])
+    expect(placeBots(snap(bots, [task('t1', 'a1', { status: 'done', with: ['a2'] }), task('t2', 'a1', { status: 'error', with: ['a2'] })]), l, ctx()).meetings).toEqual([])
+  })
+})
+
+describe('the team gathers', () => {
+  it('only idle bots of the seated wing move to the table', () => {
+    const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа', { status: 'working' }), bot('b1', 'Бета'), bot('a3', 'Алфа', { arrived: false })]
+    const l = layoutOf(bots)
+    const w = room(l, l.roomOfTeam[teamKey('Алфа')])
+    const p = placeBots(snap(bots), l, ctx({ seatedRoomId: w.id }))
+    expect(isAt(p.spot.a1, w.table!.chairs)).toBe(true)
+    expect(p.spot.a2.pos).toEqual(l.desks.a2.pos)
+    expect(p.spot.b1.pos).toEqual(l.lounge[0].pos)
+    expect(p.spot.a3.pos).toEqual(l.outside)
+  })
+  it('seated in the meeting room gathers nobody', () => {
+    const l = layoutOf(A)
+    const p = placeBots(snap(A), l, ctx({ seatedRoomId: 'meeting' }))
+    A.forEach((b, i) => expect(p.spot[b.id].pos).toEqual(l.lounge[i].pos))
+  })
+})
+
+describe('crowding', () => {
+  const crowd = (status: BotState['status']) => Array.from({ length: 24 }, (_, i) => bot(`x${i}`, i < 12 ? 'Алфа' : 'Бета', { status }))
+  const distinct = (p: ReturnType<typeof placeBots>) => new Set(Object.values(p.spot).map((s) => `${s.pos[0].toFixed(3)},${s.pos[2].toFixed(3)}`)).size
+  it('24 idle bots all get their own spot', () => {
+    const bots = crowd('idle')
+    const p = placeBots(snap(bots), layoutOf(bots), ctx())
+    expect(distinct(p)).toBe(24)
+  })
+  it('24 waiting bots all get their own spot', () => {
+    const bots = crowd('waiting')
+    const p = placeBots(snap(bots), layoutOf(bots), ctx())
+    expect(distinct(p)).toBe(24)
+  })
+  it('24 idle bots in one team gather at distinct chairs', () => {
+    const bots = Array.from({ length: 24 }, (_, i) => bot(`x${i}`, 'Алфа'))
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots), l, ctx({ seatedRoomId: l.roomOfTeam[teamKey('Алфа')] }))
+    expect(distinct(p)).toBe(24)
+  })
+  it('is deterministic', () => {
+    const bots = crowd('idle')
+    const l = layoutOf(bots)
+    expect(placeBots(snap(bots), l, ctx())).toEqual(placeBots(snap(bots), l, ctx()))
+  })
+})
