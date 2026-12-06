@@ -1,13 +1,20 @@
-import { Canvas } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { teamKey } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { displayStatus } from '@/state/derive'
+import { RoomLabel } from '@/ui/ar/RoomLabel'
+import { declutter, rankOf, SCREEN_HZ, screenPositions, tagWidth, type ScreenPoint, type TagBox } from '@/ui/ar/screenPositions'
 import type { Quality } from './bot/materials'
 import { Building } from './building/Building'
+import { WALL_H } from './building/cutaway'
 import type { Layout, Vec3 } from './building/layout'
 import { CameraRig, type Insets } from './CameraRig'
+import { centerOf } from './building/Walls'
 import { Customer } from './Customer'
 import { BotActor, SPEED } from './motion/BotActor'
 import { createPlanner } from './motion/paths'
@@ -76,6 +83,37 @@ function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handof
   return { ...p, staged }
 }
 
+type TagInfo = Pick<TagBox, 'rank' | 'w'>
+
+/** Projects every visible bot's tag anchor to the screen, SCREEN_HZ times a second, and writes it with the declutter result. */
+function ScreenProjector({ anchors, tags }: { anchors: Map<BotId, THREE.Object3D>; tags: Record<BotId, TagInfo> }) {
+  const since = useRef(Infinity)
+  const v = useMemo(() => new THREE.Vector3(), [])
+  useEffect(() => () => screenPositions.write(new Map(), {}), [])
+  useFrame(({ camera, size }, dt) => {
+    since.current += dt
+    if (since.current < 1 / SCREEN_HZ) return
+    since.current = 0
+    const points = new Map<BotId, ScreenPoint>()
+    const boxes: TagBox[] = []
+    for (const [id, a] of anchors) {
+      if (!a.parent?.visible || !tags[id]) continue
+      const depth = a.getWorldPosition(v).distanceTo(camera.position) // drei orders tags by this distance too: nearer on top
+      v.project(camera)
+      // behind the camera the projection mirrors; flip it so an edge pointer still points toward the bot
+      const behind = v.z > 1
+      const [nx, ny] = behind ? [-v.x, -v.y] : [v.x, v.y]
+      const p = { x: size.left + ((nx + 1) / 2) * size.width, y: size.top + ((1 - ny) / 2) * size.height, onScreen: !behind && Math.abs(nx) <= 1 && Math.abs(ny) <= 1, depth }
+      points.set(id, p)
+      if (p.onScreen) boxes.push({ id, x: p.x, y: p.y, depth: p.depth, ...tags[id] })
+    }
+    screenPositions.write(points, declutter(boxes))
+  })
+  return null
+}
+
+const LABELLED = new Set(['wing', 'meeting', 'studio'])
+
 export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, seatRoomId, onBotClick, onDoorClick }: OfficeSceneProps) {
   const time = resolveTime(timeOfDay)
   const L = LIGHT[time]
@@ -85,6 +123,15 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
   const [handoffs, setHandoffs] = useState<Staged[]>([])
   const live = handoffs.filter((h) => h.end > now)
   const placement = stage(snapshot, layout, now, live, seatRoomId)
+  const anchors = useMemo(() => new Map<BotId, THREE.Object3D>(), [])
+  // Tags and room labels render here: a fixed target, since drei Html remounts (and can lose its content) when its default target changes
+  const overlay = useRef<HTMLDivElement>(null!)
+  const tags = Object.fromEntries(
+    snapshot.bots.map((b): [BotId, TagInfo] => {
+      const d = displayStatus(b, now)
+      return [b.id, { rank: rankOf(d, b.id === focus), w: tagWidth(b.name, d === 'waiting') }]
+    }),
+  )
   const carrying = new Set(live.filter((h) => placement.staged.has(h.key)).map((h) => (now < h.pass ? h.from : h.to)))
 
   // Handoffs seen live go on stage; the clock starts once both bots have had time to walk to their seats.
@@ -137,9 +184,22 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
             quality={quality}
             reducedMotion={reducedMotion}
             carrying={carrying.has(bot.id)}
+            selected={focus === bot.id}
+            anchors={anchors}
+            tagLayer={overlay}
             onClick={onBotClick}
           />
         ))}
+        <ScreenProjector anchors={anchors} tags={tags} />
+        {layout.rooms.filter((r) => LABELLED.has(r.kind)).map((r) => {
+          // between the room's centre and its outer wall: away from the hall's crowd, clear of the side panels
+          const [cx, , cz] = centerOf(r.rect)
+          return (
+            <Html key={r.id} position={[cx + 0.4 * (cx - r.door.pos[0]), WALL_H + 0.3, cz + 0.4 * (cz - r.door.pos[2])]} portal={overlay} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+              <RoomLabel name={r.label} count={r.kind === 'wing' ? snapshot.bots.filter((b) => r.teamKeys.includes(teamKey(b.team))).length : undefined} />
+            </Html>
+          )
+        })}
         {snapshot.card.customer && <Customer card={snapshot.card} layout={layout} reducedMotion={reducedMotion} />}
         <CameraRig
           layout={layout}
@@ -161,6 +221,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
           </EffectComposer>
         )}
       </Canvas>
+      <div ref={overlay} style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }} />
       <div aria-hidden style={{ position: 'absolute', inset: 0, background: L.bg, opacity: fading ? 1 : 0, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: 'none' }} />
     </div>
   )

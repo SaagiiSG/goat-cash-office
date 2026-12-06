@@ -57,6 +57,17 @@ export const mn = {
   search: { button: 'Хайх', placeholder: 'Бот, ажил, үр дүн хайх…', bots: 'Баг', tasks: 'Ажлууд', actions: 'Үйлдэл', empty: 'Олдсонгүй.' },
   film: { on: 'Кино горим 9:16', off: 'Кино горимоос гарах' },
   seat: { back: 'Буцах' },
+  panel: {
+    close: 'Хаах',
+    task: 'Одоогийн ажил',
+    sit: 'Багтай суух',
+    remove: 'Оффисоос хасах',
+    removeTitle: 'Оффисоос хасах уу?',
+    removeBody: (name: string) => `${name} оффисоос гарна. Дахин тайлан илгээвэл буцаж орж ирнэ.`,
+    removeConfirm: 'Хасах',
+    cancel: 'Болих',
+  },
+  ar: { waiting: 'хүлээж байна' },
   time: { label: 'Цаг', now: 'Одоо', day: 'Өдөр', evening: 'Орой', night: 'Шөнө' },
   menu: {
     label: 'Цэс',

@@ -1,13 +1,12 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BotState, ChatMessage, Snapshot, Task } from '@shared/protocol'
+import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { accentFor } from '@shared/bots'
 import { parseMention } from '@/ui/mention'
 import { BotAvatar } from '@/ui/BotAvatar'
 import { Composer } from '@/ui/Composer'
 import { NowPanel } from '@/ui/NowPanel'
-import { BotChat } from '@/ui/BotChat'
 import { OfficeUI } from '@/ui/OfficeUI'
 import { renderMarkdown } from '@/ui/markdown'
 import { grokPromptUrl } from '@/ui/grokLink'
@@ -154,47 +153,6 @@ describe('grokPromptUrl', () => {
   })
 })
 
-describe('BotChat', () => {
-  it('offers a resend on a failed message', async () => {
-    const failed: ChatMessage = { id: 'm-1', bot: 'creative', from: 'member', text: 'hook бич', at: 1, state: 'failed' }
-    const onRetry = vi.fn()
-    render(<BotChat snapshot={{ ...emptySnapshot(), messages: [failed] }} bot="creative" now={0} onSend={() => {}} onRetry={onRetry} onBack={() => {}} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Дахин илгээх' }))
-    expect(onRetry).toHaveBeenCalledWith('m-1')
-  })
-
-  it('keeps working when a new message arrives in a browser whose scrollIntoView returns a Promise', () => {
-    const original = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof original
-    try {
-      const first: ChatMessage = { id: 'm-a', bot: 'lead', from: 'member', text: 'нэг', at: 1, state: 'sent' }
-      const second: ChatMessage = { id: 'm-b', bot: 'lead', from: 'lead', text: 'хоёр', at: 2, state: 'sent' }
-      const props = { bot: 'lead' as const, now: 0, onSend: () => {}, onRetry: () => {}, onBack: () => {} }
-      const { rerender } = render(<BotChat snapshot={{ ...emptySnapshot(), messages: [first] }} {...props} />)
-      rerender(<BotChat snapshot={{ ...emptySnapshot(), messages: [first, second] }} {...props} />)
-      expect(screen.getByText('хоёр')).toBeInTheDocument()
-    } finally {
-      Element.prototype.scrollIntoView = original
-    }
-  })
-
-  it('shows a teammate answering for this bot in this chat, labelled with who answered', () => {
-    const asked: ChatMessage = { id: 'm-yoo', bot: 'analyst', from: 'member', text: 'yoo', at: 1, state: 'answered' }
-    const answer: ChatMessage = { id: 'm-lead', bot: 'lead', from: 'lead', text: 'Шинжээчид зориулсан зурвас ирлээ', at: 2, state: 'sent', replyTo: 'm-yoo' }
-    render(<BotChat snapshot={{ ...emptySnapshot(), messages: [asked, answer] }} bot="analyst" now={0} onSend={() => {}} onRetry={() => {}} onBack={() => {}} />)
-    expect(screen.getByText('Шинжээчид зориулсан зурвас ирлээ')).toBeInTheDocument()
-    expect(screen.getByText('Удирдагч')).toBeInTheDocument()
-  })
-
-  it("shows team messages and the Lead's answer in the Lead's chat", () => {
-    const asked: ChatMessage = { id: 'm-team', bot: 'team', from: 'member', text: 'hello from the office', at: 1, state: 'answered' }
-    const answer: ChatMessage = { id: 'm-ans', bot: 'lead', from: 'lead', text: 'Сайн байна уу!', at: 2, state: 'sent', replyTo: 'm-team' }
-    render(<BotChat snapshot={{ ...emptySnapshot(), messages: [asked, answer] }} bot="lead" now={0} onSend={() => {}} onRetry={() => {}} onBack={() => {}} />)
-    expect(screen.getByText('hello from the office')).toBeInTheDocument()
-    expect(screen.getByText('Сайн байна уу!')).toBeInTheDocument()
-  })
-})
-
 describe('renderMarkdown', () => {
   it('renders headings and lists without injecting HTML', () => {
     const { container } = render(<div>{renderMarkdown('## Гарчиг\n\n- нэг\n- <b>хоёр</b>\n\n**тод** үг')}</div>)
@@ -263,6 +221,18 @@ describe('OfficeUI', () => {
     expect(within(team).getByText('5 бүтээгдэхүүн шалгаж байна')).toBeInTheDocument()
     await userEvent.click(within(team).getByRole('button', { name: /Судлаач/ }))
     expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
+  })
+
+  it('removes a bot from its panel after the confirm, then closes the panel', async () => {
+    const removeBot = vi.fn(async () => {})
+    const base = withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
+    const bots = [...base.bots, { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle' as const, updatedAt: 0, arrived: true }]
+    render(<OfficeUI api={fakeApi({ removeBot, snapshot: { ...base, bots } })} />)
+    await userEvent.keyboard('{Meta>}8{/Meta}') // the team list shows built-in bots only until the roster rail
+    await userEvent.click(screen.getByRole('button', { name: 'Оффисоос хасах' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Хасах' }))
+    expect(removeBot).toHaveBeenCalledWith('sales')
+    expect(screen.queryByRole('region', { name: 'Борлуулагч' })).toBeNull()
   })
 
   it('shows how many bots wait in the tab title', () => {
@@ -335,6 +305,14 @@ describe('OfficeUI', () => {
       expect(screen.getByRole('button', { name: 'Кино горим 9:16' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
       expect(scene.dataset.seat).toBe('')
+    })
+
+    it("sits at the open bot's team table from its panel", async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await screen.findByTestId('scene')
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+      await userEvent.click(within(screen.getByRole('region', { name: 'Судлаач' })).getByRole('button', { name: 'Багтай суух' }))
+      expect(scene.dataset.seat).toBe('wing:зах зээл')
     })
 
     it('seat view ends when the seated team leaves the office', async () => {

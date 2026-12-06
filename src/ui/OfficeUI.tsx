@@ -1,5 +1,5 @@
 import { ArrowLeft, X } from 'lucide-react'
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { BotId, Task } from '@shared/protocol'
 import { Button } from '@/components/ui/button'
 import { mn } from '@/i18n/mn'
@@ -14,7 +14,8 @@ import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
 import { counts } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
-import { BotChat } from './BotChat'
+import { TetherLine } from './ar/TetherLine'
+import { BotPanel } from './BotPanel'
 import { CardEditor } from './CardEditor'
 import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
@@ -74,16 +75,18 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     [phone, reducedMotion], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const sheetH = Math.round(winH * 0.55)
-  const [chatBot, setChatBot] = useState<BotId | null>(null)
+  // dev-only: /?ui&bot=<id> starts with that bot's panel open, &time=day|evening|night fixes the light, for screenshots
+  const dev = import.meta.env.DEV ? new URLSearchParams(location.search) : null
+  const [chatBot, setChatBot] = useState<BotId | null>(() => dev?.get('bot') ?? null)
   const [reader, setReader] = useState<Task | null>(null)
   const [palette, setPalette] = useState(false)
   const [film, setFilm] = useState(false)
   const [locked, setLocked] = useState(false)
   const [panels, setPanels] = useState(true)
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('now')
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => (dev?.get('time') as TimeOfDay | null) ?? 'now')
   const [editCard, setEditCard] = useState(false)
   // dev-only: /?ui&seat=<room id> starts seated, for screenshots of the real interface
-  const [seatRoomId, setSeatRoomId] = useState<string | null>(() => (import.meta.env.DEV ? new URLSearchParams(location.search).get('seat') : null))
+  const [seatRoomId, setSeatRoomId] = useState<string | null>(() => dev?.get('seat') ?? null)
   const snapshot = api.snapshot
   const layout = useLayout(snapshot?.bots ?? NO_BOTS)
   // Seat view ends when its room goes (its team left); only rooms with a table for the member can be entered.
@@ -119,6 +122,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     talk(b, t)
     setChatBot(b === 'team' ? 'lead' : b)
   }, [talk])
+  const removeBot = (id: BotId) => {
+    void api.removeBot(id)
+    setChatBot(null)
+  }
+  const panelRef = useRef<HTMLElement>(null)
   const openTask = useCallback((t: Task) => (t.status === 'done' ? setReader(t) : setChatBot(t.bot)), [])
   const shortcuts = useMemo(
     () => ({
@@ -142,9 +150,10 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   if (!snapshot) return <div className="fixed inset-0 bg-background" aria-busy="true" />
 
   const showPanels = panels && !film
+  const insets = phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground">
-      <div className={cn('absolute inset-0 transition-[clip-path] duration-500 ease-out', film && '[clip-path:inset(0_calc(50%-28.125vh)_0_calc(50%-28.125vh))]')}>
+      <div className={cn('absolute inset-0 isolate transition-[clip-path] duration-500 ease-out', film && '[clip-path:inset(0_calc(50%-28.125vh)_0_calc(50%-28.125vh))]')}>
         {webgl ? (
           <SceneBoundary>
             <Suspense fallback={null}>
@@ -157,7 +166,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
                 filmMode={film}
                 locked={locked}
                 reducedMotion={reducedMotion}
-                insets={phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }}
+                insets={insets}
                 seatRoomId={seatRoomId}
                 onBotClick={openBot}
                 onDoorClick={sitAt}
@@ -222,9 +231,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       )}
       {phone && (
         <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
-          <SheetContent side="bottom" className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl p-0">
+          <SheetContent side="bottom" showCloseButton={false} className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl p-0">
             <SheetTitle className="sr-only">{mn.chat.back}</SheetTitle>
-            {chatBot && <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={talk} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />}
+            {chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />}
           </SheetContent>
         </Sheet>
       )}
@@ -239,16 +248,19 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         <DonePanel snapshot={snapshot} now={now} onOpen={setReader} />
       </aside>}
 
+      {!phone && showPanels && chatBot && <TetherLine bot={chatBot} panel={panelRef} free={insets} />}
       {!phone && <aside
+        ref={panelRef}
         className={cn(
-          'panel absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out',
+          chatBot ? 'dark glass' : 'panel',
+          'absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out',
           !showPanels && 'pointer-events-none translate-x-4 opacity-0',
         )}
       >
         {snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 && !chatBot ? (
           <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
         ) : chatBot ? (
-          <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={talk} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />
+          <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitAt} onRemove={removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
         ) : (
           <NowPanel snapshot={snapshot} now={now} onAnswer={talk} onOpenBot={openBot} showTeam={false} />
         )}

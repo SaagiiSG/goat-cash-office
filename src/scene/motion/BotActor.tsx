@@ -1,16 +1,18 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
 import { botInfo } from '@shared/bots'
 import type { BotId, BotState } from '@shared/protocol'
-import { mn } from '@/i18n/mn'
+import { BotTag } from '@/ui/ar/BotTag'
 import { BOT_SCALE, HelmetBot, type DisplayStatus } from '../bot/HelmetBot'
 import type { Quality } from '../bot/materials'
 import type { Seat, Vec3 } from '../building/layout'
 import type { Planner } from './paths'
 
 export const SPEED = 2.2 // metres per second
+// The tag's bottom centre, just over the helmet (lower while seated); the scene projects this point for overlays.
+const TAG_Y = { standing: 2.2, seated: 1.85 }
 
 export interface BotActorProps {
   bot: BotState
@@ -22,14 +24,21 @@ export interface BotActorProps {
   reducedMotion: boolean
   carrying?: boolean
   lookAt?: THREE.Vector3
+  /** This bot's panel is open. */
+  selected?: boolean
+  /** Where the scene finds each bot's tag anchor to project it. */
+  anchors?: Map<BotId, THREE.Object3D>
+  /** The DOM layer the tag renders into. */
+  tagLayer?: RefObject<HTMLElement>
   onClick: (id: BotId) => void
 }
 
 /** `from` turned toward `to` by the share k, the short way round. */
 const turn = (from: number, to: number, k: number) => from + (((((to - from + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI) * k
 
-export function BotActor({ bot, display, spot, planner, quality, reducedMotion, carrying = false, lookAt, onClick }: BotActorProps) {
+export function BotActor({ bot, display, spot, planner, quality, reducedMotion, carrying = false, lookAt, selected, anchors, tagLayer, onClick }: BotActorProps) {
   const group = useRef<THREE.Group>(null)
+  const anchor = useRef<THREE.Group>(null)
   const pos = useRef(new THREE.Vector3(...spot.pos))
   const path = useRef<Vec3[]>([])
   const placed = useRef(false) // facing snaps on the first frame, then turns
@@ -48,6 +57,12 @@ export function BotActor({ bot, display, spot, planner, quality, reducedMotion, 
     path.current = planner.planPath([pos.current.x, 0, pos.current.z], [x, 0, z]).slice(1)
     setWalking(path.current.length > 0)
   }, [x, z, planner, reducedMotion])
+
+  useEffect(() => {
+    if (!anchors || !anchor.current) return
+    anchors.set(bot.id, anchor.current)
+    return () => void anchors.delete(bot.id)
+  }, [anchors, bot.id])
 
   useFrame((_, dt) => {
     const g = group.current
@@ -98,12 +113,11 @@ export function BotActor({ bot, display, spot, planner, quality, reducedMotion, 
             document.body.style.cursor = ''
           }}
         />
-        {hover && (
-          <Html position={[0, 2.75, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="bot-tag">
-              <strong>{info.nameMn}</strong>
-              <span>{mn.status[display]}</span>
-            </div>
+      </group>
+      <group ref={anchor} position-y={spot.seated && !walking ? TAG_Y.seated : TAG_Y.standing}>
+        {(bot.arrived || walking) && (
+          <Html portal={tagLayer} zIndexRange={[16777271, 1000]} style={{ pointerEvents: 'none' }}>
+            <BotTag id={bot.id} name={info.nameMn} status={display} lastText={bot.lastText} selected={selected} hover={hover} onClick={() => onClick(bot.id)} />
           </Html>
         )}
       </group>
