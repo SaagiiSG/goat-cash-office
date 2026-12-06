@@ -213,6 +213,16 @@ describe('declutter', () => {
     expect(declutter([tag('wait', 100, 1, 0.1), tag('open', 100, 0, 0.9)]).open).toBe(0)
   })
 
+  it('treats room labels as fixed boxes: nearby tags climb clear or shrink to a dot above, and none covers a label', () => {
+    const label = { l: 40, r: 160, t: 376, b: 400 } // a label whose bottom centre sits where the tags' anchors are
+    const tags = [tag('open', 100, 0, 0.1), tag('work', 90, 3, 0.2), tag('idle', 110, 4, 0.3), tag('far', 400, 4)]
+    const out = declutter(tags, [label])
+    expect(Object.keys(out).sort()).toEqual(['far', 'idle', 'open', 'work'])
+    expect(out.far).toBe(0)
+    for (const t of tags) expect(overlap(placedBox(t, out[t.id]), label), t.id).toBe(false)
+    expect(namesClear(tags, out)).toBe(true)
+  })
+
   it('keeps every waiting tag readable when the whole bench waits', () => {
     const out = declutter(Array.from({ length: 6 }, (_, i) => tag(`w${i}`, 100 + i * 10, 1, i / 10)))
     expect(Object.values(out).every((v) => v >= 0)).toBe(true)

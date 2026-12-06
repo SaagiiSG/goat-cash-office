@@ -8,7 +8,7 @@ import { teamKey } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { displayStatus } from '@/state/derive'
 import { RoomLabel } from '@/ui/ar/RoomLabel'
-import { declutter, rankOf, SCREEN_HZ, screenPositions, tagWidth, type ScreenPoint, type TagBox } from '@/ui/ar/screenPositions'
+import { declutter, LABEL_H, labelWidth, rankOf, SCREEN_HZ, screenPositions, tagWidth, type Box, type ScreenPoint, type TagBox } from '@/ui/ar/screenPositions'
 import type { Quality } from './bot/materials'
 import { Building } from './building/Building'
 import { WALL_H } from './building/cutaway'
@@ -84,9 +84,14 @@ function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handof
 }
 
 type TagInfo = Pick<TagBox, 'rank' | 'w'>
+/** A room label's anchor (its bottom centre) and the text it shows. */
+type LabelInfo = { id: string; pos: Vec3; name: string; count?: number }
 
-/** Projects every visible bot's tag anchor to the screen, SCREEN_HZ times a second, and writes it with the declutter result. */
-function ScreenProjector({ anchors, tags }: { anchors: Map<BotId, THREE.Object3D>; tags: Record<BotId, TagInfo> }) {
+/**
+ * Projects every visible bot's tag anchor to the screen, SCREEN_HZ times a second, and writes it with the declutter result.
+ * Room labels are projected too, as fixed boxes the tags keep clear of.
+ */
+function ScreenProjector({ anchors, tags, labels }: { anchors: Map<BotId, THREE.Object3D>; tags: Record<BotId, TagInfo>; labels: LabelInfo[] }) {
   const since = useRef(1 / SCREEN_HZ) // the first frame writes
   const v = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => () => screenPositions.write(new Map(), {}), [])
@@ -94,20 +99,31 @@ function ScreenProjector({ anchors, tags }: { anchors: Map<BotId, THREE.Object3D
     since.current += dt
     if (since.current < 1 / SCREEN_HZ) return
     since.current %= 1 / SCREEN_HZ // keep the remainder: resetting to 0 drifts a 60 fps loop down to 20 writes a second
+    // v (a world position) on the screen
+    const project = () => {
+      v.project(camera)
+      // behind the camera the projection mirrors; flip it so an edge pointer still points toward the bot
+      const behind = v.z > 1
+      const [nx, ny] = behind ? [-v.x, -v.y] : [v.x, v.y]
+      return { x: size.left + ((nx + 1) / 2) * size.width, y: size.top + ((1 - ny) / 2) * size.height, onScreen: !behind && Math.abs(nx) <= 1 && Math.abs(ny) <= 1 }
+    }
     const points = new Map<BotId, ScreenPoint>()
     const boxes: TagBox[] = []
     for (const [id, a] of anchors) {
       if (!a.parent?.visible || !tags[id]) continue
       const depth = a.getWorldPosition(v).distanceTo(camera.position) // drei orders tags by this distance too: nearer on top
-      v.project(camera)
-      // behind the camera the projection mirrors; flip it so an edge pointer still points toward the bot
-      const behind = v.z > 1
-      const [nx, ny] = behind ? [-v.x, -v.y] : [v.x, v.y]
-      const p = { x: size.left + ((nx + 1) / 2) * size.width, y: size.top + ((1 - ny) / 2) * size.height, onScreen: !behind && Math.abs(nx) <= 1 && Math.abs(ny) <= 1, depth }
+      const p = { ...project(), depth }
       points.set(id, p)
       if (p.onScreen) boxes.push({ id, x: p.x, y: p.y, depth: p.depth, ...tags[id] })
     }
-    screenPositions.write(points, declutter(boxes))
+    const phone = size.width < 768 // RoomLabel's max-md sizes
+    const fixed = labels.flatMap((l): Box[] => {
+      v.set(...l.pos)
+      const p = project()
+      const w = labelWidth(l.count === undefined ? l.name : `${l.name} · ${l.count}`, phone)
+      return p.onScreen ? [{ l: p.x - w / 2, r: p.x + w / 2, t: p.y - LABEL_H, b: p.y }] : []
+    })
+    screenPositions.write(points, declutter(boxes, fixed))
   })
   return null
 }
@@ -133,6 +149,12 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
     }),
   )
   const carrying = new Set(live.filter((h) => placement.staged.has(h.key)).map((h) => (now < h.pass ? h.from : h.to)))
+  const labels = layout.rooms.filter((r) => LABELLED.has(r.kind)).map((r): LabelInfo => {
+    // between the room's centre and its outer wall: away from the hall's crowd, clear of the side panels
+    const [cx, , cz] = centerOf(r.rect)
+    const count = r.kind === 'wing' ? snapshot.bots.filter((b) => r.teamKeys.includes(teamKey(b.team))).length : undefined
+    return { id: r.id, pos: [cx + 0.4 * (cx - r.door.pos[0]), WALL_H + 0.3, cz + 0.4 * (cz - r.door.pos[2])], name: r.label, count }
+  })
 
   // Handoffs seen live go on stage; the clock starts once both bots have had time to walk to their seats.
   const seen = useRef<Set<string> | null>(null)
@@ -190,16 +212,12 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
             onClick={onBotClick}
           />
         ))}
-        <ScreenProjector anchors={anchors} tags={tags} />
-        {layout.rooms.filter((r) => LABELLED.has(r.kind)).map((r) => {
-          // between the room's centre and its outer wall: away from the hall's crowd, clear of the side panels
-          const [cx, , cz] = centerOf(r.rect)
-          return (
-            <Html key={r.id} position={[cx + 0.4 * (cx - r.door.pos[0]), WALL_H + 0.3, cz + 0.4 * (cz - r.door.pos[2])]} portal={overlay} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-              <RoomLabel name={r.label} count={r.kind === 'wing' ? snapshot.bots.filter((b) => r.teamKeys.includes(teamKey(b.team))).length : undefined} />
-            </Html>
-          )
-        })}
+        <ScreenProjector anchors={anchors} tags={tags} labels={labels} />
+        {labels.map((l) => (
+          <Html key={l.id} position={l.pos} portal={overlay} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+            <RoomLabel name={l.name} count={l.count} />
+          </Html>
+        ))}
         {snapshot.card.customer && <Customer card={snapshot.card} layout={layout} reducedMotion={reducedMotion} />}
         <CameraRig
           layout={layout}

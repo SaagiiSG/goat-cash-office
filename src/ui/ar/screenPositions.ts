@@ -64,7 +64,11 @@ export interface TagBox {
   depth: number
 }
 
-type Box = { l: number; r: number; t: number; b: number }
+export type Box = { l: number; r: number; t: number; b: number }
+
+export const LABEL_H = 22 // a room label: 16 px line, 2 px padding top and bottom, 1 px border
+/** shortcut: an estimate from the character count, like tagWidth; measure if tags start to cover labels. */
+export const labelWidth = (text: string, phone: boolean): number => Math.min(phone ? 128 : 240, phone ? 12 + 6.7 * text.length : 16 + 7.4 * text.length)
 
 /** Where a tag at this place sits on screen. */
 export function placedBox(tag: Pick<TagBox, 'x' | 'y' | 'w'>, place: number): Box {
@@ -72,8 +76,9 @@ export function placedBox(tag: Pick<TagBox, 'x' | 'y' | 'w'>, place: number): Bo
   return { l: tag.x - w / 2, r: tag.x + w / 2, t: tag.y - h - lift, b: tag.y - lift }
 }
 
-export function declutter(tags: TagBox[]): Record<string, number> {
-  const claimed: (Box & { dot: boolean })[] = []
+/** fixed: the room labels' boxes (spec §9: a label above each room). They never move, so tags claim around them. */
+export function declutter(tags: TagBox[], fixed: Box[] = []): Record<string, number> {
+  const claimed: (Box & { dot: boolean })[] = fixed.map((b) => ({ ...b, dot: false }))
   const out: Record<string, number> = {}
   const hit = (me: Box, dot = false) => claimed.find((c) => !(dot && c.dot) && me.l < c.r + GAP && c.l < me.r + GAP && me.t < c.b + GAP && c.t < me.b + GAP)
   for (const tag of [...tags].sort((a, b) => a.rank - b.rank || a.depth - b.depth)) {
