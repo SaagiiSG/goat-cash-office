@@ -40,7 +40,7 @@ const OV = 2.4 // corner rooms run this far along the hall's edge, enough for th
 const DOOR_W = 1.2
 const FRONT_DOOR_W = 1.6
 const EYE = 1.15 // seated eye height
-const SCREEN = { y: 1.8, inset: 0.1 }
+const SCREEN = { y: 2.1, inset: 0.1 } // high enough that its text clears seated helmets from the seat camera, under the 2.8 m wall cap
 // Sofa backs sit 1.2 m from the coffee table (back[0] − table depth / 2): the walking strip to the middle seats.
 const LOUNGE = { sofa: 3, pitch: 0.7, seatOff: 1.1, back: [1.55, 1.75], table: [1.4, 0.7], w: 2.3, gap: 1.3 }
 const LOUNGE_D = 2 * LOUNGE.back[1] // one group, back to back

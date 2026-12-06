@@ -7,7 +7,7 @@ import { MAX_BOTS } from '@shared/bots'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { shiftEvent, simulateDay } from '@/state/simulate'
 
-// Dev-only: the office running the simulated day. Open /?office&time=night&q=low&focus=offer&film
+// Dev-only: the office running the simulated day. Open /?office&time=night&q=low&focus=offer&film&seat=N (a room id or slot)
 export function OfficePreview() {
   const params = new URLSearchParams(location.search)
   const reducedMotion = useReducedMotion()
@@ -24,6 +24,8 @@ export function OfficePreview() {
     }
   })
   const layout = useLayout(snapshot.bots)
+  const [seat, setSeat] = useState(params.get('seat'))
+  const seatRoomId = layout.rooms.find((r) => r.memberView && (r.id === seat || r.slot === seat))?.id ?? null
   useEffect(() => {
     const t0 = Date.now()
     const speed = Number(params.get('speed') ?? 1)
@@ -41,7 +43,9 @@ export function OfficePreview() {
         filmMode={params.has('film')}
         locked={false}
         reducedMotion={reducedMotion}
+        seatRoomId={seatRoomId}
         onBotClick={(id) => setFocus((f) => (f === id ? undefined : id))}
+        onDoorClick={(id) => setSeat((s) => (s === id ? null : id))}
       />
     </div>
   )

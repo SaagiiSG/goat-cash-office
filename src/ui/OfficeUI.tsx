@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { BotId, Task } from '@shared/protocol'
 import { Button } from '@/components/ui/button'
@@ -82,8 +82,19 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const [panels, setPanels] = useState(true)
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('now')
   const [editCard, setEditCard] = useState(false)
+  const [seatRoomId, setSeatRoomId] = useState<string | null>(null)
   const snapshot = api.snapshot
   const layout = useLayout(snapshot?.bots ?? NO_BOTS)
+  // Seat view ends when its room goes (its team left); only rooms with a table for the member can be entered.
+  const seatable = (id: string) => !!layout.rooms.find((r) => r.id === id)?.memberView
+  if (seatRoomId && !seatable(seatRoomId)) setSeatRoomId(null)
+  const sitAt = (id: string) => {
+    if (seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
+  }
+  const startFilm = useCallback(() => {
+    setFilm(true)
+    setSeatRoomId(null)
+  }, [])
 
   const waiting = snapshot ? counts(snapshot, now).waiting : 0
   useEffect(() => {
@@ -117,10 +128,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         if (palette) return setPalette(false)
         if (reader) return setReader(null)
         if (film) return setFilm(false)
-        setChatBot(null)
+        if (chatBot) return setChatBot(null)
+        setSeatRoomId(null)
       },
     }),
-    [palette, reader, film],
+    [palette, reader, film, chatBot],
   )
   const botIds = useMemo(() => snapshot?.bots.map((b) => b.id) ?? [], [snapshot?.bots])
   useShortcuts(shortcuts, botIds)
@@ -145,7 +157,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
                 locked={locked}
                 reducedMotion={reducedMotion}
                 insets={phone ? { left: 0, right: 0, top: 64, bottom: sheetH } : showPanels ? { left: 332, right: 372, top: 72, bottom: 92 } : { left: 0, right: 0, top: 72, bottom: 0 }}
+                seatRoomId={seatRoomId}
                 onBotClick={openBot}
+                onDoorClick={sitAt}
               />
             </Suspense>
           </SceneBoundary>
@@ -161,6 +175,13 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         </Button>
       )}
 
+      {seatRoomId && !film && (
+        <Button type="button" variant="secondary" size="lg" className={cn('panel absolute z-20 rounded-full', phone ? 'top-16 left-4' : showPanels ? 'top-20 left-[332px]' : 'top-20 left-4')} onClick={() => setSeatRoomId(null)}>
+          <ArrowLeft className="size-4" />
+          {mn.seat.back}
+        </Button>
+      )}
+
       {!film && (
         <TopBar
           snapshot={snapshot}
@@ -171,7 +192,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           onTimeOfDay={setTimeOfDay}
           locked={locked}
           onToggleLock={() => setLocked((v) => !v)}
-          onFilm={() => setFilm(true)}
+          onFilm={startFilm}
           onSearch={() => setPalette(true)}
           onSimulate={() => (api.simulated ? api.stopSimulation() : api.startSimulation())}
           onHidePanels={() => setPanels((v) => !v)}
@@ -244,7 +265,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         snapshot={snapshot}
         onBot={(id) => setChatBot(id)}
         onTask={openTask}
-        onFilm={() => setFilm(true)}
+        onFilm={startFilm}
         onSimulate={() => (api.simulated ? api.stopSimulation() : api.startSimulation())}
         simulated={api.simulated}
       />

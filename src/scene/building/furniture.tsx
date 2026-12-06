@@ -217,11 +217,12 @@ const LAMP = (on: boolean) => mat('#fff1d6', 0.4, 0, '#ffd9a0', on ? 2.6 : 0.15)
 export function LinearPendant({ length, on, light, hi }: { length: number; on: boolean; light: boolean; hi: boolean }) {
   return (
     <group>
-      <B p={[0, 2.08, 0]} s={[length, 0.035, 0.06]} m={M.brass} />
-      <mesh position-y={2.061} rotation-x={Math.PI / 2} material={LAMP(on)}>
+      {/* hung high: from the seat camera (~2 m up) a bar near eye height would cut across the wall screen */}
+      <B p={[0, 2.45, 0]} s={[length, 0.035, 0.06]} m={M.brass} />
+      <mesh position-y={2.431} rotation-x={Math.PI / 2} material={LAMP(on)}>
         <planeGeometry args={[length - 0.04, 0.04]} />
       </mesh>
-      {hi && [-1, 1].map((k) => <C key={k} p={[(k * length) / 2.6, 2.44, 0]} r={0.005} h={0.72} m={M.brass} seg={6} />)}
+      {hi && [-1, 1].map((k) => <C key={k} p={[(k * length) / 2.6, 2.625, 0]} r={0.005} h={0.35} m={M.brass} seg={6} />)}
       {light && <pointLight position={[0, 1.9, 0]} intensity={7} distance={8} decay={1.8} color="#ffd9a8" />}
     </group>
   )

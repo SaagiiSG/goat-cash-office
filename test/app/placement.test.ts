@@ -208,6 +208,24 @@ describe('the team gathers', () => {
     expect(p.spot.b1.pos).toEqual(l.lounge[0].pos)
     expect(p.spot.a3.pos).toEqual(l.outside)
   })
+  it('fills chairs across the table from the outer ends inward, leaving the chair opposite the member free', () => {
+    const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа'), bot('a3', 'Алфа', { status: 'working' })]
+    const l = layoutOf(bots)
+    const w = room(l, l.roomOfTeam[teamKey('Алфа')])
+    const t = w.table!
+    const mc = t.memberChair
+    const across = (s: Seat) => Math.cos(s.facing - mc.facing) < 0
+    const sideways = (s: Seat) => Math.abs((s.pos[0] - mc.pos[0]) * Math.cos(mc.facing) - (s.pos[2] - mc.pos[2]) * Math.sin(mc.facing))
+    const opposite = [...t.chairs, ...t.guestChairs].find((c) => across(c) && sideways(c) < 0.01)
+    expect(opposite).toBeDefined() // 3 bots + 2 guests: the far side has a middle chair
+    const p = placeBots(snap(bots), l, ctx({ seatedRoomId: w.id }))
+    for (const id of ['a1', 'a2']) {
+      expect(isAt(p.spot[id], [...t.chairs, ...t.guestChairs])).toBe(true)
+      expect(same(p.spot[id], opposite!), id).toBe(false)
+      expect(across(p.spot[id]), id).toBe(true) // across the table, in view of the member
+    }
+    expect(same(p.spot.a1, p.spot.a2)).toBe(false)
+  })
   it('seated in the meeting room gathers nobody', () => {
     const l = layoutOf(A)
     const p = placeBots(snap(A), l, ctx({ seatedRoomId: 'meeting' }))

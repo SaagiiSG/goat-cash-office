@@ -8,7 +8,7 @@ export interface ShortcutHandlers {
   escape: () => void
 }
 
-/** Grok's keys: ⌘K search, ⌘1–9 jump to the nth bot, ⌘B hide panels, Esc closes. */
+/** Grok's keys: ⌘K search, ⌘1–9 jump to the nth bot, ⌘B hide panels, Esc closes the top layer (then leaves seat view). */
 export function useShortcuts(h: ShortcutHandlers, botIds: string[]) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

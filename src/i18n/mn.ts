@@ -56,6 +56,7 @@ export const mn = {
   composer: { placeholder: 'Багтаа бичих… @ ботоо сонгоно, Grok дээр нээгдэнэ', send: 'Илгээх' },
   search: { button: 'Хайх', placeholder: 'Бот, ажил, үр дүн хайх…', bots: 'Баг', tasks: 'Ажлууд', actions: 'Үйлдэл', empty: 'Олдсонгүй.' },
   film: { on: 'Кино горим 9:16', off: 'Кино горимоос гарах' },
+  seat: { back: 'Буцах' },
   time: { label: 'Цаг', now: 'Одоо', day: 'Өдөр', evening: 'Орой', night: 'Шөнө' },
   menu: {
     label: 'Цэс',

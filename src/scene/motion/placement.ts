@@ -22,6 +22,17 @@ export function freshHandoffs(seen: Set<string> | null, tasks: Task[], now: numb
   return { seen: new Set([...seen, ...fresh.map((t) => t.id)]), fresh: fresh.map((t) => ({ key: t.id, from: t.bot, to: t.handoffTo! })) }
 }
 
+/**
+ * Where the gathered team sits (§8): across the table from the outer ends inward, then beside the member, and the chair on the
+ * member's line to the screen last, so the screen stays in view. Ties keep the table's order.
+ */
+function gatherOrder(t: TablePlan): Seat[] {
+  const mc = t.memberChair
+  const sideways = (s: Seat) => Math.abs((s.pos[0] - mc.pos[0]) * Math.cos(mc.facing) - (s.pos[2] - mc.pos[2]) * Math.sin(mc.facing))
+  const rank = (s: Seat) => (sideways(s) < 0.2 ? 2 : Math.cos(s.facing - mc.facing) < 0 ? 0 : 1)
+  return [...t.chairs, ...t.guestChairs].sort((a, b) => rank(a) - rank(b) || sideways(b) - sideways(a))
+}
+
 export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext): Placement {
   const bots = snapshot.bots
   const byId = new Map(bots.map((b) => [b.id, b]))
@@ -115,9 +126,9 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
     if (ids.length >= 2) meet(t.id, 'with', t.bot, ids)
   }
 
-  // 5-7. The rest: gather (own chair, or the next free one if a handoff borrowed it), desk, lounge.
+  // 5-7. The rest: gather (the next free chair in gather order), desk, lounge.
   const gatherRoom = ctx.seatedRoomId && roomPlan(ctx.seatedRoomId)?.kind === 'wing' ? roomPlan(ctx.seatedRoomId) : undefined
-  const gatherTable = gatherRoom?.table
+  const gatherSeats = gatherRoom?.table ? gatherOrder(gatherRoom.table) : []
   // Idle bots spread over the sofa groups: each coffee table's first seat in turn, then each one's second, and so on.
   const coffee = layout.furniture.filter((f) => f.kind === 'coffee-table').map((f) => [(f.rect.minX + f.rect.maxX) / 2, (f.rect.minZ + f.rect.maxZ) / 2])
   const away = (seat: Seat, k: number) => Math.hypot(seat.pos[0] - coffee[k][0], seat.pos[2] - coffee[k][1])
@@ -135,7 +146,7 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
   for (const b of bots) {
     if (claimed.has(b.id)) continue
     const s = status.get(b.id)
-    const chair = gatherRoom && gatherTable && [ownChair(b.id, gatherRoom.id, gatherTable), ...gatherTable.chairs, ...gatherTable.guestChairs].find(isFree)
+    const chair = gatherSeats.find(isFree)
     if (s === 'idle' && gatherRoom && roomOf(b.id) === gatherRoom.id && chair) spot[b.id] = take(chair, true)
     else if (s !== 'idle' && layout.desks[b.id]) spot[b.id] = { ...layout.desks[b.id], seated: true }
     else spot[b.id] = { ...loungeSeats[Math.min(lounge++, loungeSeats.length - 1)], seated: true }

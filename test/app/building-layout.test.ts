@@ -225,6 +225,9 @@ describe('buildLayout', () => {
       expect(mv.pos[2]).toBeCloseTo(mc.pos[2])
       expect(mv.pos[1]).toBeCloseTo(1.15, 1)
       expect(mv.target).toEqual(screen.pos)
+      // hung high so its text clears seated helmets from the seat camera; a 2.2 m 16:9 screen (+ bezel) stays under the 2.8 m wall cap
+      expect(screen.pos[1]).toBeGreaterThanOrEqual(2.0)
+      expect(screen.pos[1] + (2.2 * 9) / 16 / 2 + 0.03).toBeLessThan(2.8)
       const dx = screen.pos[0] - mc.pos[0]
       const dz = screen.pos[2] - mc.pos[2]
       const turn = Math.abs(Math.atan2(Math.sin(mc.facing - Math.atan2(dx, dz)), Math.cos(mc.facing - Math.atan2(dx, dz))))

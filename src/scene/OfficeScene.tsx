@@ -40,7 +40,10 @@ export interface OfficeSceneProps {
   locked: boolean
   reducedMotion: boolean
   insets?: Insets
+  /** The room the member sits in (seat view), or null for the overseer view. Its idle team gathers at the table. */
+  seatRoomId: string | null
   onBotClick: (id: BotId) => void
+  onDoorClick: (roomId: string) => void
 }
 
 const HANDOFF_SIT_MS = 6000 // seated at the table: the giver holds the envelope the first half, the receiver the second
@@ -54,14 +57,13 @@ interface Staged extends Handoff {
 }
 
 const pathLength = (path: Vec3[]) => path.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - path[i - 1][0], p[2] - path[i - 1][2]) : 0), 0)
-const noop = () => {}
 
 /**
  * Where every bot goes (placeBots), plus the bench case of §7 placement leaves out: when the receiver waits on the bench,
  * the giver carries the envelope over and stands in front of it. `staged` holds the handoffs that show.
  */
-function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handoff[]) {
-  const p = placeBots(snapshot, layout, { now, handoffs, seatedRoomId: null })
+function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handoff[], seatedRoomId: string | null) {
+  const p = placeBots(snapshot, layout, { now, handoffs, seatedRoomId })
   const staged = new Set(p.meetings.filter((m) => m.kind === 'handoff').map((m) => m.key))
   for (const h of handoffs) {
     if (staged.has(h.key)) continue
@@ -74,7 +76,7 @@ function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handof
   return { ...p, staged }
 }
 
-export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, onBotClick }: OfficeSceneProps) {
+export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, seatRoomId, onBotClick, onDoorClick }: OfficeSceneProps) {
   const time = resolveTime(timeOfDay)
   const L = LIGHT[time]
   const { layout, fading } = useFadedLayout(nextLayout, reducedMotion)
@@ -82,7 +84,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
   const now = Date.now()
   const [handoffs, setHandoffs] = useState<Staged[]>([])
   const live = handoffs.filter((h) => h.end > now)
-  const placement = stage(snapshot, layout, now, live)
+  const placement = stage(snapshot, layout, now, live, seatRoomId)
   const carrying = new Set(live.filter((h) => placement.staged.has(h.key)).map((h) => (now < h.pass ? h.from : h.to)))
 
   // Handoffs seen live go on stage; the clock starts once both bots have had time to walk to their seats.
@@ -93,7 +95,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
     seen.current = r.seen
     if (!r.fresh.length) return
     const active = handoffs.filter((h) => h.end > t)
-    const p = stage(snapshot, layout, t, [...active, ...r.fresh])
+    const p = stage(snapshot, layout, t, [...active, ...r.fresh], seatRoomId)
     const added = r.fresh
       .filter((h) => p.staged.has(h.key))
       .map((h): Staged => {
@@ -124,7 +126,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
         <directionalLight position={L.sunPos.map((v) => (v / sun) * 50) as Vec3} intensity={L.sunI} color={L.sun} castShadow shadow-mapSize={quality === 'high' ? [4096, 4096] : [1024, 1024]} shadow-normalBias={0.03} shadow-bias={-0.0004}>
           <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 1, 120]} />
         </directionalLight>
-        <Building layout={layout} snapshot={snapshot} meetings={placement.meetings} night={time === 'night'} quality={quality} reducedMotion={reducedMotion} onDoorClick={noop} />
+        <Building layout={layout} snapshot={snapshot} meetings={placement.meetings} night={time === 'night'} quality={quality} reducedMotion={reducedMotion} onDoorClick={onDoorClick} />
         {snapshot.bots.map((bot) => (
           <BotActor
             key={bot.id}
@@ -139,7 +141,15 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
           />
         ))}
         {snapshot.card.customer && <Customer card={snapshot.card} layout={layout} reducedMotion={reducedMotion} />}
-        <CameraRig bounds={b} focus={focus ? placement.spot[focus] : undefined} filmMode={filmMode} locked={locked} reducedMotion={reducedMotion} insets={insets} />
+        <CameraRig
+          layout={layout}
+          focus={focus ? placement.spot[focus] : undefined}
+          seat={seatRoomId ? layout.rooms.find((r) => r.id === seatRoomId) : undefined}
+          filmMode={filmMode}
+          locked={locked}
+          reducedMotion={reducedMotion}
+          insets={insets}
+        />
         {quality === 'high' ? (
           <EffectComposer>
             <Bloom mipmapBlur luminanceThreshold={1.6} intensity={0.35} />

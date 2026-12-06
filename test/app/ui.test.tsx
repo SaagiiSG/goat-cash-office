@@ -13,6 +13,23 @@ import { renderMarkdown } from '@/ui/markdown'
 import { grokPromptUrl } from '@/ui/grokLink'
 import { emptySnapshot } from '@/state/reducer'
 import type { OfficeApi } from '@/state/useOffice'
+import type { OfficeSceneProps } from '@/scene/OfficeScene'
+
+// jsdom has no WebGL. Off by default (the real answer); a test turns it on and gets this stand-in for the 3D scene,
+// whose buttons are the room doors, so seat view is entered through the real door-click path.
+const webgl = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webgl', () => ({ hasWebGL: () => webgl.on }))
+vi.mock('@/scene/OfficeScene', () => ({
+  OfficeScene: ({ layout, seatRoomId, onDoorClick }: OfficeSceneProps) => (
+    <div data-testid="scene" data-seat={seatRoomId ?? ''}>
+      {layout.rooms.map((r) => (
+        <button key={r.id} type="button" onClick={() => onDoorClick(r.id)}>
+          {`door ${r.id}`}
+        </button>
+      ))}
+    </div>
+  ),
+}))
 
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'offer', title: 'Bundle', status: 'active', startedAt: 0, updatedAt: 0, ...over })
 const withBots = (s: Snapshot, over: Partial<Record<BotState['id'], Partial<BotState>>>): Snapshot => ({
@@ -251,6 +268,34 @@ describe('OfficeUI', () => {
   it('shows how many bots wait in the tab title', () => {
     render(<OfficeUI api={fakeApi({ snapshot: withBots(emptySnapshot(), { offer: { status: 'waiting' }, media: { status: 'waiting' } }) })} />)
     expect(document.title).toBe('(2) GOAT оффис')
+  })
+
+  it('sits at a team table from its door, and Esc closes the bot panel before it leaves the seat', async () => {
+    webgl.on = true
+    try {
+      render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+      const scene = await screen.findByTestId('scene')
+      await userEvent.click(within(scene).getByRole('button', { name: 'door studio' })) // no table there: nothing happens
+      expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
+      const wing = within(scene).getAllByRole('button', { name: /^door wing:/ })[0]
+      await userEvent.click(wing)
+      expect(screen.getByRole('button', { name: 'Буцах' })).toBeInTheDocument()
+      expect(scene.dataset.seat).toBe(wing.textContent!.slice('door '.length)) // the scene gathers that team
+
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('region', { name: 'Судлаач' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Буцах' })).toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
+      expect(scene.dataset.seat).toBe('')
+
+      await userEvent.click(within(scene).getByRole('button', { name: 'door meeting' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Буцах' }))
+      expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
+    } finally {
+      webgl.on = false
+    }
   })
 
   it('asks for the password when logged out and logs in with it', async () => {
