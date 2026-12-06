@@ -12,6 +12,7 @@ export interface ShortcutHandlers {
 export function useShortcuts(h: ShortcutHandlers, botIds: string[]) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return // a dialog or menu already used this key (base-ui prevents the Esc that closes it)
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()

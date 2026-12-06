@@ -82,14 +82,15 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const [panels, setPanels] = useState(true)
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('now')
   const [editCard, setEditCard] = useState(false)
-  const [seatRoomId, setSeatRoomId] = useState<string | null>(null)
+  // dev-only: /?ui&seat=<room id> starts seated, for screenshots of the real interface
+  const [seatRoomId, setSeatRoomId] = useState<string | null>(() => (import.meta.env.DEV ? new URLSearchParams(location.search).get('seat') : null))
   const snapshot = api.snapshot
   const layout = useLayout(snapshot?.bots ?? NO_BOTS)
   // Seat view ends when its room goes (its team left); only rooms with a table for the member can be entered.
   const seatable = (id: string) => !!layout.rooms.find((r) => r.id === id)?.memberView
   if (seatRoomId && !seatable(seatRoomId)) setSeatRoomId(null)
   const sitAt = (id: string) => {
-    if (seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
+    if (!film && seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
   }
   const startFilm = useCallback(() => {
     setFilm(true)

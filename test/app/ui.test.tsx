@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotState, ChatMessage, Snapshot, Task } from '@shared/protocol'
 import { accentFor } from '@shared/bots'
 import { parseMention } from '@/ui/mention'
@@ -296,6 +296,56 @@ describe('OfficeUI', () => {
     } finally {
       webgl.on = false
     }
+  })
+
+  describe('seat view guards', () => {
+    const goat = () => withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
+    const sitAtZar = async () => {
+      const scene = await screen.findByTestId('scene')
+      await userEvent.click(within(scene).getByRole('button', { name: 'door wing:зар' }))
+      expect(scene.dataset.seat).toBe('wing:зар')
+      return scene
+    }
+    beforeEach(() => void (webgl.on = true))
+    afterEach(() => void (webgl.on = false))
+
+    it('an Esc a dialog or menu already handled leaves the bot panel and the seat alone', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      await sitAtZar()
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+      const handled = (e: KeyboardEvent) => e.preventDefault() // what base-ui's dismiss does when Esc closes its popup
+      document.addEventListener('keydown', handled, true)
+      try {
+        await userEvent.keyboard('{Escape}')
+      } finally {
+        document.removeEventListener('keydown', handled, true)
+      }
+      expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Буцах' })).toBeInTheDocument()
+    })
+
+    it('film mode leaves the seat, and door clicks do nothing while it runs', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await sitAtZar()
+      await userEvent.click(screen.getByRole('button', { name: 'Кино горим 9:16' }))
+      expect(scene.dataset.seat).toBe('')
+      await userEvent.click(within(scene).getByRole('button', { name: 'door meeting' }))
+      expect(scene.dataset.seat).toBe('')
+      await userEvent.keyboard('{Escape}') // ends film
+      expect(screen.getByRole('button', { name: 'Кино горим 9:16' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
+      expect(scene.dataset.seat).toBe('')
+    })
+
+    it('seat view ends when the seated team leaves the office', async () => {
+      const snap = goat()
+      const { rerender } = render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
+      const scene = await sitAtZar()
+      rerender(<OfficeUI api={fakeApi({ snapshot: { ...snap, bots: snap.bots.filter((b) => b.team !== 'Зар') } })} />)
+      expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
+      expect(scene.dataset.seat).toBe('')
+      expect(within(scene).queryByRole('button', { name: 'door wing:зар' })).toBeNull()
+    })
   })
 
   it('asks for the password when logged out and logs in with it', async () => {

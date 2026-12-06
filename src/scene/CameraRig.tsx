@@ -10,7 +10,11 @@ const FILM = { y: 1.0, dir: { y: 0.47, z: 0.883 }, fill: 0.8 } // ~28° down, th
 const DEG = Math.PI / 180
 // Seat view: the camera aims at a point this close ahead, so a drag turns the head instead of orbiting the room.
 const SEAT = { reach: 0.1, yaw: 40 * DEG, pitch: 15 * DEG, turn: -0.3 }
-const SEAT_VIEW = { back: 1.2, up: 0.85 } // the seat camera: this far behind the member chair (toward the door) and above its eye height
+// The seat camera: at least `back` behind the member chair (toward the door) and `up` above its eye height; the whole screen and
+// the table's far edge fill at most `fill` of the free area; it backs away in `step`s, up to `maxBack`.
+const SEAT_VIEW = { back: 1.2, up: 0.85, fill: 0.9, step: 0.1, maxBack: 12 }
+const TABLE_TOP = 0.75
+const SCREEN_HALF = { w: 1.1, h: 0.65 } // the 2.2 m 16:9 wall screen with its bezel (Building's SCREEN_W)
 const OVERVIEW_LIMITS = { minDistance: 4, maxDistance: 60, minPolarAngle: 0, maxPolarAngle: 1.32, minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, truckSpeed: 2, azimuthRotateSpeed: 1, polarRotateSpeed: 1 }
 
 /**
@@ -28,11 +32,26 @@ export type CameraMode = { kind: 'overview' } | { kind: 'focus'; spot: Seat } | 
 export function cameraTarget(mode: CameraMode, layout: Layout, view: { aspect: number; fov: number; heightShare: number }): { pos: Vec3; target: Vec3 } {
   const b = layout.bounds
   const [cx, cz] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2]
-  if (mode.kind === 'seat' && mode.room.memberView) {
-    // over the member's shoulder rather than at seated eye height (spec §8): the gathered team and the screen both stay in view
-    const { pos: p, target } = mode.room.memberView
-    const k = SEAT_VIEW.back / Math.hypot(target[0] - p[0], target[2] - p[2])
-    return { pos: [p[0] - (target[0] - p[0]) * k, p[1] + SEAT_VIEW.up, p[2] - (target[2] - p[2]) * k], target }
+  if (mode.kind === 'seat' && mode.room.memberView && mode.room.table) {
+    // Over the member's shoulder rather than at seated eye height (spec §8), above the gathered helmets. It backs away until the
+    // whole screen and the table's far edge fit the free area (further on a phone, whose sheet leaves a strip) and aims between
+    // them, so the screen sits in the upper part with the team's faces below it.
+    const { pos: p, target: s } = mode.room.memberView
+    const toScreen = Math.hypot(s[0] - p[0], s[2] - p[2])
+    const [dx, dz] = [(s[0] - p[0]) / toScreen, (s[2] - p[2]) / toScreen]
+    const r = mode.room.table.rect
+    const toEdge = Math.max(...[[r.minX, r.minZ], [r.maxX, r.maxZ], [r.minX, r.maxZ], [r.maxX, r.minZ]].map(([x, z]) => (x - p[0]) * dx + (z - p[2]) * dz))
+    const t = Math.tan((view.fov * DEG) / 2)
+    const y = p[1] + SEAT_VIEW.up
+    const angles = (back: number) => [Math.atan2(s[1] + SCREEN_HALF.h - y, toScreen + back), Math.atan2(TABLE_TOP - y, toEdge + back)]
+    const fits = (back: number) => {
+      const [hi, lo] = angles(back)
+      return Math.tan((hi - lo) / 2) <= SEAT_VIEW.fill * view.heightShare * t && SCREEN_HALF.w / (toScreen + back) <= SEAT_VIEW.fill * view.aspect * t
+    }
+    let back = SEAT_VIEW.back
+    while (!fits(back) && back < SEAT_VIEW.maxBack) back += SEAT_VIEW.step
+    const [hi, lo] = angles(back)
+    return { pos: [p[0] - dx * back, y, p[2] - dz * back], target: [s[0], y + Math.tan((hi + lo) / 2) * (toScreen + back), s[2]] }
   }
   if (mode.kind === 'focus') {
     const [x, , z] = mode.spot.pos

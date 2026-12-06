@@ -5,7 +5,7 @@ import { shiftEvent, simulateDay } from '@/state/simulate'
 import type { OfficeApi } from '@/state/useOffice'
 import { OfficeUI } from '@/ui/OfficeUI'
 
-// Dev-only: the full interface over a simulated day, no login. Open /?ui (add &login to see the login screen).
+// Dev-only: the full interface over a simulated day, no login. Open /?ui (add &login to see the login screen, &seat=<room id> to start seated).
 export function UiPreview() {
   const params = new URLSearchParams(location.search)
   const [snapshot, setSnapshot] = useState<Snapshot>(() => {

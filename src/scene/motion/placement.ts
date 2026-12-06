@@ -22,15 +22,17 @@ export function freshHandoffs(seen: Set<string> | null, tasks: Task[], now: numb
   return { seen: new Set([...seen, ...fresh.map((t) => t.id)]), fresh: fresh.map((t) => ({ key: t.id, from: t.bot, to: t.handoffTo! })) }
 }
 
+const SCREEN_LINE = 0.3 // gathered bots leave the chairs this close to the member's line to the screen until last among the facing ones
 /**
- * Where the gathered team sits (§8): across the table from the outer ends inward, then beside the member, and the chair on the
- * member's line to the screen last, so the screen stays in view. Ties keep the table's order.
+ * Where the gathered team sits (§8): the chairs across the table, facing the member, nearest the middle first so everyone stays
+ * in view, but off the member's line to the screen; then the chair on that line; then the ones beside the member, backs to the
+ * camera. Ties keep the table's order.
  */
 function gatherOrder(t: TablePlan): Seat[] {
   const mc = t.memberChair
   const sideways = (s: Seat) => Math.abs((s.pos[0] - mc.pos[0]) * Math.cos(mc.facing) - (s.pos[2] - mc.pos[2]) * Math.sin(mc.facing))
-  const rank = (s: Seat) => (sideways(s) < 0.2 ? 2 : Math.cos(s.facing - mc.facing) < 0 ? 0 : 1)
-  return [...t.chairs, ...t.guestChairs].sort((a, b) => rank(a) - rank(b) || sideways(b) - sideways(a))
+  const rank = (s: Seat) => (Math.cos(s.facing - mc.facing) >= 0 ? 2 : sideways(s) < SCREEN_LINE ? 1 : 0)
+  return [...t.chairs, ...t.guestChairs].sort((a, b) => rank(a) - rank(b) || sideways(a) - sideways(b))
 }
 
 export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext): Placement {

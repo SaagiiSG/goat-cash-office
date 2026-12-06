@@ -24,18 +24,64 @@ describe('overviewDistance', () => {
 describe('cameraTarget', () => {
   const layout = buildLayout([team('Стратеги', 2), team('Зах зээл', 2), team('Зар', 3)])
 
-  it('sits just behind and above the room’s member chair, aimed at its wall screen, still inside the room', () => {
+  // The free area (window minus panels) for a 1440×900 desktop and a 390×844 phone with the bottom sheet up, as CameraRig gets them.
+  const views = {
+    desktop: { aspect: 736 / 900, fov: 40, heightShare: 736 / 900 },
+    phone: { aspect: 390 / 844, fov: 40, heightShare: (844 - 64 - 464) / 844 },
+  }
+  type V3 = [number, number, number]
+  const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const unit = (a: V3): V3 => a.map((x) => x / Math.hypot(...a)) as V3
+  /** Where p lands for a camera at pos looking at target, in tangent units from the free area's centre (the lens is shifted there). */
+  const project = ({ pos, target }: { pos: V3; target: V3 }, p: V3) => {
+    const f = unit(sub(target, pos))
+    const r = unit(cross(f, [0, 1, 0]))
+    const v = sub(p, pos)
+    return { x: dot(v, r) / dot(v, f), y: dot(v, cross(r, f)) / dot(v, f), ahead: dot(v, f) }
+  }
+  /** The middle of the table's far edge (the side toward the screen), at table-top height. */
+  const farEdge = (room: (typeof layout.rooms)[number]): V3 => {
+    const mc = room.table!.memberChair.pos
+    const s = room.screen!.pos
+    const [dx, dz] = unit([s[0] - mc[0], 0, s[2] - mc[2]]).filter((_, i) => i !== 1)
+    const r = room.table!.rect
+    const t = Math.max(...[[r.minX, r.minZ], [r.maxX, r.maxZ], [r.minX, r.maxZ], [r.maxX, r.minZ]].map(([x, z]) => (x - mc[0]) * dx + (z - mc[2]) * dz))
+    return [mc[0] + dx * t, 0.75, mc[2] + dz * t]
+  }
+  const big = buildLayout([team('A', 6), team('B', 6), team('C', 4), team('D', 4), team('E', 4)])
+
+  for (const [name, v] of Object.entries(views)) {
+    it(`seat view on ${name}: the whole screen and the table's far edge sit inside the free area, the screen above`, () => {
+      const t = Math.tan((v.fov * Math.PI) / 360)
+      for (const l of [layout, big]) {
+        for (const room of l.rooms.filter((r) => r.memberView)) {
+          const cam = cameraTarget({ kind: 'seat', room }, l, v)
+          const s = room.screen!.pos
+          for (const p of [s, [s[0], s[1] + 0.65, s[2]] as V3, farEdge(room)]) { // centre, top edge (bezel included), far edge
+            const q = project(cam, p)
+            expect(q.ahead, room.id).toBeGreaterThan(0)
+            expect(Math.abs(q.x), `${room.id} x`).toBeLessThanOrEqual(v.aspect * t)
+            expect(Math.abs(q.y), `${room.id} y`).toBeLessThanOrEqual(v.heightShare * t)
+          }
+          expect(project(cam, room.screen!.pos).y, room.id).toBeGreaterThan(project(cam, farEdge(room)).y)
+          expect(cam.pos[1], room.id).toBeGreaterThan(room.memberView!.pos[1]) // above the seated helmets
+          expect(cam.target[1], room.id).toBeLessThan(room.memberView!.target[1]) // aims below the screen centre
+        }
+      }
+    })
+  }
+
+  it('on desktop the seat camera stays close behind the member chair, straight back from the screen', () => {
     for (const room of layout.rooms.filter((r) => r.memberView)) {
+      const { pos } = cameraTarget({ kind: 'seat', room }, layout, views.desktop)
       const mv = room.memberView!
-      const { pos, target } = cameraTarget({ kind: 'seat', room }, layout, view)
-      expect(target).toEqual(mv.target)
-      expect(pos[1] - mv.pos[1]).toBeCloseTo(0.85)
-      const [bx, bz] = [pos[0] - mv.pos[0], pos[2] - mv.pos[2]]
-      const [sx, sz] = [mv.target[0] - mv.pos[0], mv.target[2] - mv.pos[2]]
-      expect(Math.hypot(bx, bz)).toBeCloseTo(1.2)
-      expect((bx * sx + bz * sz) / (Math.hypot(bx, bz) * Math.hypot(sx, sz))).toBeCloseTo(-1) // straight back from the screen
-      const r = room.rect
-      expect(pos[0] > r.minX && pos[0] < r.maxX && pos[2] > r.minZ && pos[2] < r.maxZ, room.id).toBe(true)
+      const back = [pos[0] - mv.pos[0], pos[2] - mv.pos[2]]
+      const ahead = [mv.target[0] - mv.pos[0], mv.target[2] - mv.pos[2]]
+      expect(Math.hypot(...back), room.id).toBeGreaterThanOrEqual(1.2)
+      expect(Math.hypot(...back), room.id).toBeLessThanOrEqual(2) // at most a step past the room's glass wall (1.6 m of aisle behind the chair)
+      expect((back[0] * ahead[0] + back[1] * ahead[1]) / (Math.hypot(...back) * Math.hypot(...ahead)), room.id).toBeCloseTo(-1)
     }
   })
 
