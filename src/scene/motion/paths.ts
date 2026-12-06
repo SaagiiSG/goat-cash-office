@@ -1,4 +1,5 @@
 import type { BotState, BotStatus } from '@shared/protocol'
+import type { Layout, WallSeg } from '../building/layout'
 import { BENCH_SEATS, CUBICLES, DESKS, OUTSIDE, STUDIO, WAITING_ROOM, type Vec3 } from '../layout'
 
 export interface Rect {
@@ -85,10 +86,9 @@ function blockedGrid(): Uint8Array {
   return blocked
 }
 
-function astar(start: number, goal: number): number[] | null {
-  const grid = blockedGrid()
-  const free = (i: number) => i === start || i === goal || !grid[i]
-  const g = new Float32Array(COLS * ROWS).fill(Infinity)
+function astar(grid: Uint8Array, COLS: number, ROWS: number, start: number, goal: number, extraFree?: Set<number>): number[] | null {
+  const free = (i: number) => i === start || i === goal || !grid[i] || (extraFree?.has(i) ?? false)
+  const g = new Float64Array(COLS * ROWS).fill(Infinity)
   const from = new Int32Array(COLS * ROWS).fill(-1)
   const gx = goal % COLS
   const gz = Math.floor(goal / COLS)
@@ -163,7 +163,7 @@ function astar(start: number, goal: number): number[] | null {
 /** Waypoints from one spot to another that walk around cubicle walls and desks. */
 export function planPath(from: Vec3, to: Vec3): Vec3[] {
   if (clear(from, to)) return [from, to]
-  const cells = astar(toCell(from), toCell(to))
+  const cells = astar(blockedGrid(), COLS, ROWS, toCell(from), toCell(to))
   if (!cells) return [from, to] // shortcut: no route found, walk straight; can't happen with the fixed layout
   const pts: Vec3[] = [from, ...cells.slice(1, -1).map((c) => [cellX(c), 0, cellZ(c)] as Vec3), to]
   // string pulling: keep only the points needed for clear straight lines
@@ -183,4 +183,112 @@ export function targetFor(bot: BotState, display: BotStatus | 'stale', seatIndex
   if (!bot.arrived) return OUTSIDE
   if (display === 'waiting') return BENCH_SEATS[seatIndex % BENCH_SEATS.length]
   return DESKS[bot.id].pos
+}
+
+// ---- Planner for the generated building -------------------------------------------------------------------------
+
+const STEP = 0.2 // grid cell size, metres
+const WALL_HALF = 0.06 // half wall thickness
+const PLAN_MARGIN = 0.25 // grid planning keeps this berth from walls and furniture
+const SIGHT_WALL = 0.1 // string pulling is more lenient: walls
+const SIGHT_FURNITURE = 0.08 // ... and furniture
+const END_FREE = 0.6 // cells this close to a path end are open unless inside the raw obstacle (seats sit beside furniture)
+
+/** A wall as solid rects: the segment minus its door gap. */
+function wallRects(w: WallSeg): Rect[] {
+  const horiz = Math.abs(w.a[1] - w.b[1]) < 1e-6
+  const lo = horiz ? Math.min(w.a[0], w.b[0]) : Math.min(w.a[1], w.b[1])
+  const hi = horiz ? Math.max(w.a[0], w.b[0]) : Math.max(w.a[1], w.b[1])
+  const c = horiz ? w.a[1] : w.a[0]
+  const dc = w.door ? (horiz ? w.door.center[0] : w.door.center[1]) : 0
+  const spans: [number, number][] = w.door ? [[lo, dc - w.door.width / 2], [dc + w.door.width / 2, hi]] : [[lo, hi]]
+  return spans
+    .filter(([a, b]) => b - a > 1e-6)
+    .map(([a, b]) => (horiz ? { minX: a, maxX: b, minZ: c - WALL_HALF, maxZ: c + WALL_HALF } : { minX: c - WALL_HALF, maxX: c + WALL_HALF, minZ: a, maxZ: b }))
+}
+
+const inRect = (x: number, z: number, r: Rect) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ
+
+export interface Planner {
+  planPath(from: Vec3, to: Vec3): Vec3[]
+}
+
+const planners = new WeakMap<Layout, Planner>()
+
+/** A path planner for one generated layout: walls block except at their doors, furniture blocks. Cached per layout object. */
+export function createPlanner(layout: Layout): Planner {
+  const cached = planners.get(layout)
+  if (cached) return cached
+
+  const walls = layout.rooms.flatMap((r) => r.walls).flatMap(wallRects)
+  const furniture = layout.furniture.map((f) => f.rect)
+  const planObstacles = [...walls, ...furniture].map((r) => grow(r, PLAN_MARGIN))
+  const sightObstacles = [...walls.map((r) => grow(r, SIGHT_WALL)), ...furniture.map((r) => grow(r, SIGHT_FURNITURE))]
+  const hard = [...walls, ...furniture].map((r) => grow(r, 0.05))
+
+  const b = layout.bounds
+  const minX = Math.min(b.minX, layout.outside[0], layout.frontDoor[0]) - 1
+  const maxX = Math.max(b.maxX, layout.outside[0], layout.frontDoor[0]) + 1
+  const minZ = Math.min(b.minZ, layout.outside[2], layout.frontDoor[2]) - 1
+  const maxZ = Math.max(b.maxZ, layout.outside[2], layout.frontDoor[2]) + 1
+  const cols = Math.round((maxX - minX) / STEP) + 1
+  const rows = Math.round((maxZ - minZ) / STEP) + 1
+  const cellX = (i: number) => minX + (i % cols) * STEP
+  const cellZ = (i: number) => minZ + Math.floor(i / cols) * STEP
+  const toCell = (p: Vec3) =>
+    Math.min(rows - 1, Math.max(0, Math.round((p[2] - minZ) / STEP))) * cols + Math.min(cols - 1, Math.max(0, Math.round((p[0] - minX) / STEP)))
+
+  const grid = new Uint8Array(cols * rows)
+  for (let i = 0; i < grid.length; i++) {
+    const x = cellX(i)
+    const z = cellZ(i)
+    grid[i] = planObstacles.some((r) => inRect(x, z, r)) ? 1 : 0
+  }
+
+  const clear = (a: Vec3, c: Vec3) => {
+    const x0 = Math.min(a[0], c[0])
+    const x1 = Math.max(a[0], c[0])
+    const z0 = Math.min(a[2], c[2])
+    const z1 = Math.max(a[2], c[2])
+    return !sightObstacles.some((r) => r.maxX >= x0 && r.minX <= x1 && r.maxZ >= z0 && r.minZ <= z1 && segmentHitsRect(a, c, r))
+  }
+
+  /** Cells within END_FREE of a path end, except those inside a real obstacle. */
+  const openAround = (p: Vec3, into: Set<number>) => {
+    const reach = Math.ceil(END_FREE / STEP)
+    const c = toCell(p)
+    const cx = c % cols
+    const cz = Math.floor(c / cols)
+    for (let dz = -reach; dz <= reach; dz++)
+      for (let dx = -reach; dx <= reach; dx++) {
+        const nx = cx + dx
+        const nz = cz + dz
+        if (nx < 0 || nz < 0 || nx >= cols || nz >= rows) continue
+        const n = nz * cols + nx
+        if (!hard.some((r) => inRect(cellX(n), cellZ(n), r))) into.add(n)
+      }
+  }
+
+  const planner: Planner = {
+    planPath(from, to) {
+      if (clear(from, to)) return [from, to]
+      const open = new Set<number>()
+      openAround(from, open)
+      openAround(to, open)
+      const cells = astar(grid, cols, rows, toCell(from), toCell(to), open)
+      if (!cells) return [from, to]
+      const pts: Vec3[] = [from, ...cells.slice(1, -1).map((c) => [cellX(c), 0, cellZ(c)] as Vec3), to]
+      const out: Vec3[] = [pts[0]]
+      let i = 0
+      while (i < pts.length - 1) {
+        let j = i + 1
+        while (j < pts.length - 1 && clear(pts[i], pts[j + 1])) j++
+        out.push(pts[j])
+        i = j
+      }
+      return out
+    },
+  }
+  planners.set(layout, planner)
+  return planner
 }
