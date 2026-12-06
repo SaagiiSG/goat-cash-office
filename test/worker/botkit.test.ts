@@ -10,6 +10,10 @@ const scripts = Object.keys(import.meta.glob('../../bot-kit/skills/goat-office-r
 
 const lesson = Object.values(import.meta.glob('../../docs/lesson-steps.md', { query: '?raw', import: 'default', eager: true }))[0] as string
 
+const updateFile = Object.values(import.meta.glob('../../bot-kit/updates/connect-team-lead.txt', { query: '?raw', import: 'default', eager: true }))[0] as string | undefined
+
+const section = (md: string, from: string, to: string) => md.split(from)[1]?.split(to)[0] ?? ''
+
 const jsonBlocks = (md: string) => [...md.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1])
 
 describe('bot kit', () => {
@@ -76,5 +80,52 @@ describe('bot kit', () => {
     const own = lesson.split('### Өөрийн bot нэмэх')[1].split('\n### ')[0]
     expect(own).not.toContain('6-р алхам')
     expect(own).toContain('grok-link.sh')
+  })
+
+  describe('connect the team', () => {
+    const description = setupSkill.match(/^description: (.*)$/m)![1]
+    const connect = section(setupSkill, '## Connect the team', '\n## ')
+
+    it('wakes on the trigger phrase and has a Connect the team section with the rules', () => {
+      expect(description).toContain('Багаа оффист холбо')
+      expect(connect).toContain('SendToAgent')
+      expect(connect).toContain('Goat <role>')
+      for (const w of ['Lead', 'Coach', 'Researcher', 'Offer', 'Creative', 'Media Buyer', 'Analyst']) expect(connect, w).toContain(w)
+      expect(connect).toContain('"kind":"checkin"')
+      expect(connect).toContain('/home/box/agent-data/agents/<id>/profile.json')
+      expect(connect).toContain('Багаа оффист холбо: <office id>')
+      expect(connect).toMatch(/never message bots other than/i)
+      expect(connect).toMatch(/never (report|save)[^\n]*another bot/i)
+      expect(connect).toMatch(/never guess/i)
+      expect(connect).toContain('not found')
+    })
+
+    it('no longer asks for seven Share links, and the Lead saves its own Grok id in step 5', () => {
+      const six = section(setupSkill, '## 6.', '\n## 7.')
+      expect(six).not.toMatch(/долоон холбоос/i)
+      expect(six).not.toContain('Share → Copy link')
+      expect(section(setupSkill, '## 5.', '\n## 6.')).toMatch(/grok-link\.sh lead/)
+    })
+
+    it('documents the checkin kind with a valid example', () => {
+      const kinds = jsonBlocks(reportSkill).map((b) => JSON.parse(b))
+      const ex = kinds.find((r) => r.kind === 'checkin')
+      expect(ex).toBeDefined()
+      expect(validateReport(ex).ok).toBe(true)
+    })
+
+    it('has a lesson that uses the button, asks no seven links, and keeps the Goat names', () => {
+      expect(lesson).toContain('Бүх bot-оо холбох')
+      expect(lesson).not.toMatch(/долоон холбоос/i)
+      expect(lesson).not.toContain('Share → Copy link')
+      expect(lesson).toMatch(/Goat/)
+      expect(lesson).toMatch(/нэрийг.*солих/s)
+    })
+
+    it('ships the paste-in update for an existing Lead', () => {
+      expect(updateFile).toBeDefined()
+      expect(updateFile).toContain('## Connect the team')
+      expect(updateFile).toContain('SendToAgent')
+    })
   })
 })

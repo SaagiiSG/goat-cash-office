@@ -22,7 +22,7 @@ JSON, and send again once. Never stop your real task because a report failed.
 - `team`: the team (wing) you sit in (up to 30 characters). Only bots that are not one of the seven send it; the GOAT bots already have their team built in, so they never send `team`. Past five teams, new teams share the "Бусад" wing.
 - `role`: one line about what you do (up to 120 characters), optional.
 - `with`: on `start` or `step`, up to 6 bot ids you are working with right now. They gather at a meeting. Unknown ids are ignored.
-- `kind` (required): `start`, `step`, `waiting`, `error`, `done`, `reply`, `idle`.
+- `kind` (required): `start`, `step`, `waiting`, `error`, `done`, `reply`, `idle`, `checkin`.
 - `task`: an id you choose for this piece of work (short, no spaces). Use the same id for every report about it.
 - `title`: on `start`, a short Mongolian title the member will see (up to 300 characters).
 - `text`: one short Mongolian line about what is happening (up to 2,000 characters).
@@ -87,6 +87,12 @@ Nothing to do anymore:
 
 ```json
 {"bot": "coach", "kind": "idle"}
+```
+
+The Lead asks you to check in (a message that starts "GOAT office check-in"). Send one `checkin` for each office id you play. It marks you as arrived and reported, adds one line to the feed, and never changes your status or task, so it is safe while you are working. Then save your own Grok bot id for that office id with `sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>`. Read the id from the folder name in your profile path, `/home/box/agent-data/agents/<id>/profile.json`, and if you can't find it, reply "not found" and never guess:
+
+```json
+{"bot": "researcher", "kind": "checkin"}
 ```
 
 ## Add your own bot

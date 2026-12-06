@@ -1,6 +1,6 @@
 ---
 name: goat-office-setup
-description: Install, connect or update the member's GOAT Cash Office on their own free Cloudflare account. Use when the member says "оффисоо суулга", "оффис холбо", "install the office", "оффисоо шинэчил", "update the office", "нууц үг солих", or when report.sh says /workspace/goat-office/env is missing.
+description: Install, connect or update the member's GOAT Cash Office on their own free Cloudflare account. Use when the member says "оффисоо суулга", "оффис холбо", "Багаа оффист холбо", "install the office", "оффисоо шинэчил", "update the office", "нууц үг солих", or when report.sh says /workspace/goat-office/env is missing.
 ---
 
 # GOAT office setup
@@ -92,17 +92,26 @@ sh report.sh '{"bot":"lead","kind":"done","task":"setup","title":"Оффис х�
 
 The last line must print `204`. Anything else: read the error, fix it, and run it again.
 
-## 6. Save every bot's Grok link
+Then save your own Grok id, so the office button can open your chat. Read it from the folder name in your profile
+path, `/home/box/agent-data/agents/<id>/profile.json`, then run (it must print `200`):
+
+```sh
+sh /workspace/goat-office/grok-link.sh lead '<your own Grok bot id>'
+```
+
+A bare id is a valid link. If you can't find your id, don't guess; tell the member (in Mongolian) you couldn't.
+
+## 6. The team connects from the office
+
+You don't collect any Grok links from the member. The office has a **Бүх bot-оо холбох** button that opens your Grok
+chat with `Багаа оффист холбо` typed in, and the member presses Enter. Then you run "Connect the team" below.
+Tell the member (in Mongolian) to press that button after step 8.
 
 Everything the member types to a bot in the office, answers and approvals included, opens that bot's Grok chat with
-the text typed in; the member presses Enter there. That needs each bot's Grok link. Ask the member (in Mongolian):
+the text typed in; the member presses Enter there. That needs each bot's Grok id, which each bot saves for itself
+when it checks in.
 
-> Bot бүрийн нэр дээр дараад **Share → Copy link** хийж, долоон холбоосыг bot-ын нэртэй нь надад хуулж өгнө үү.
-
-For each one run `sh /workspace/goat-office/grok-link.sh <bot id> '<link>'`; it must print `200`. One Grok bot that
-does two jobs gets the same link under both ids.
-
-A member's own bot is saved the same way: one link, by its id, once it has sent its first report.
+A member's own bot is saved the same way as before: one link, by its id, once it has sent its first report.
 
 ## 7. Fill the business card
 
@@ -116,9 +125,52 @@ sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}
 
 ## 8. Hand over
 
-Send the member (in Mongolian): the office link (`$OFFICE_URL`), "нэвтрэхдээ сонгосон нууц үгээ ашиглана",
+Send the member (in Mongolian): the office link (`$OFFICE_URL`), "нэвтрэхдээ сонгосон нууц үгээ ашиглана", "оффист орж **Бүх bot-оо холбох** товчийг дараад Grok дээр Enter дарна",
 "оффист bot руу бичихэд тэр bot-ын Grok чат таны мессеж бичигдсэн нээгдэнэ, Enter дарна", and "Cloudflare
 token-оо одоо устгаж болно; шинэчлэх үед шинээр үүсгэнэ". Then `unset CLOUDFLARE_API_TOKEN OFFICE_PASSWORD`.
+
+## Connect the team
+
+Use this when the member's message is `Багаа оффист холбо` (the office button types it in) or
+`Багаа оффист холбо: <office id>` (a retry for one role, for example `Багаа оффист холбо: researcher`). It connects
+the member's GOAT bots to the office. Each bot checks in for itself. You never do it for them.
+
+1. **Check yourself in first**, as `lead`, with your own Grok id (see step 5):
+
+```sh
+sh /workspace/goat-office/report.sh '{"bot":"lead","kind":"checkin"}'
+sh /workspace/goat-office/grok-link.sh lead '<your own Grok bot id>'
+```
+
+2. **Pick the GOAT bots from your teammate roster.** A bot is GOAT only if its name is `Goat <role>`, where the role
+   words are Lead, Coach, Researcher, Offer, Creative, Media Buyer and Analyst. `&` joins two roles in one name, for
+   example `Goat Offer & Creative` plays `offer` and `creative`. A bare "Goat" prefix is not enough. Skip every other
+   bot, even if it looks related. The roster can cut off with "...and more"; use only what you can see.
+3. **Tell the member (in Mongolian) who you picked** and which of the seven roles you could not find, before you send
+   anything. Connect the bots you found anyway.
+4. **Message each picked bot** with `SendToAgent`, priority on so it wakes up, one message per bot, from this chat
+   (not from a routine). The message is the same for every bot and needs nothing from its Instructions:
+
+```text
+GOAT office check-in. Do only this, and change nothing else.
+1. Read your own Grok bot id from the folder name in your profile path, /home/box/agent-data/agents/<id>/profile.json. If you cannot find it, reply "not found" and stop. Never guess an id.
+2. For every office id in your own Instructions (lead, coach, researcher, offer, creative, media, analyst; some bots have two), run these two commands, with <office id> and <your Grok bot id> filled in:
+sh /workspace/goat-office/report.sh '{"bot":"<office id>","kind":"checkin"}'
+sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>
+3. Reply to me with one word: "done". Do not start any task.
+```
+
+5. **Retry.** For `Багаа оффист холбо: <office id>`, message only the one roster bot whose name holds that role
+   (a bot that plays two roles checks in for both). Nothing else changes.
+6. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
+   Mongolian) who answered "done", and who answered "not found" or didn't answer. The office shows who connected;
+   the member can press the retry for the rest after 5 minutes.
+
+Rules:
+
+- Never message bots other than the picked GOAT bots, and never send anything outside the team.
+- Never report for another bot and never save a Grok link for another bot. Each bot checks in for itself.
+- Never guess an id. A bot that can't find its own Grok id says "not found".
 
 ## Update ("оффисоо шинэчил")
 
