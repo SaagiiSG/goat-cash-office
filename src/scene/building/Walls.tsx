@@ -10,11 +10,12 @@ const T = { outer: 0.2, glass: 0.07 }
 const WIN = { sill: 0.8, head: 2.5, margin: 0.55, pane: 1.4 } // ribbon windows, a mullion about every 1.4 m
 const DOOR_HEAD = { glass: 2.1, outer: 2.25 }
 const MULLION = 0.045
+const TUCK = 0.01 // a frame piece reaches this far into the wall it abuts, so their faces never share a plane and z-fight
 const MOUNT_CLEAR = 1.55 // half the window-free stretch kept behind a wall screen or the card board
 
 type Mat = 'wall' | 'trim' | 'frame' | 'glass' | 'pane' | 'frost'
 const MATS: Mat[] = ['wall', 'trim', 'frame', 'glass', 'pane', 'frost']
-interface Box { s0: number; s1: number; y0: number; y1: number; t: number; m: Mat }
+export interface Box { s0: number; s1: number; y0: number; y1: number; t: number; m: Mat }
 
 export const centerOf = (r: Rect): Vec3 => [(r.minX + r.maxX) / 2, 0, (r.minZ + r.maxZ) / 2]
 const lengthOf = (w: WallSeg) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])
@@ -42,7 +43,7 @@ function windowsIn(s0: number, s1: number, avoid: [number, number][]): [number, 
 }
 
 /** Every box of one wall in its own frame: s along a→b, y up, centred on the wall's line. */
-function wallBoxes(w: WallSeg, avoid: [number, number][], hi: boolean): Box[] {
+export function wallBoxes(w: WallSeg, avoid: [number, number][], hi: boolean): Box[] {
   const L = lengthOf(w)
   const out: Box[] = []
   const box = (s0: number, s1: number, y0: number, y1: number, t: number, m: Mat) => s1 - s0 > 1e-3 && y1 - y0 > 1e-3 && out.push({ s0, s1, y0, y1, t, m })
@@ -75,7 +76,7 @@ function wallBoxes(w: WallSeg, avoid: [number, number][], hi: boolean): Box[] {
     let x = s0
     for (const [a, b] of w.windows ? windowsIn(s0 + WIN.margin, s1 - WIN.margin, avoid) : []) {
       box(x, a, 0.1, WALL_H, t, 'wall')
-      box(a, b, 0.1, WIN.sill, t, 'wall')
+      box(a, b, 0.1, WIN.sill - TUCK, t, 'wall')
       box(a, b, WIN.head, WALL_H, t, 'wall')
       box(a, b, WIN.sill, WIN.head, 0.02, 'pane')
       box(a - 0.03, b + 0.03, WIN.sill - 0.035, WIN.sill, t + 0.08, 'frame')
@@ -87,9 +88,9 @@ function wallBoxes(w: WallSeg, avoid: [number, number][], hi: boolean): Box[] {
   }
   if (door) {
     box(door[0], door[1], DOOR_HEAD.outer, WALL_H, t, 'wall')
-    box(door[0] - 0.08, door[1] + 0.08, DOOR_HEAD.outer, DOOR_HEAD.outer + 0.08, t + 0.05, 'frame')
-    box(door[0] - 0.08, door[0], 0, DOOR_HEAD.outer, t + 0.05, 'frame')
-    box(door[1], door[1] + 0.08, 0, DOOR_HEAD.outer, t + 0.05, 'frame')
+    box(door[0] - 0.08, door[1] + 0.08, DOOR_HEAD.outer - TUCK, DOOR_HEAD.outer + 0.08, t + 0.05, 'frame')
+    box(door[0] - 0.08, door[0] + TUCK, 0, DOOR_HEAD.outer, t + 0.05, 'frame')
+    box(door[1] - TUCK, door[1] + 0.08, 0, DOOR_HEAD.outer, t + 0.05, 'frame')
   }
   return out
 }

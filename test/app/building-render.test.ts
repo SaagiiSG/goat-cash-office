@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { buildLayout, type Layout, type Rect, type Vec3, type WallSeg } from '@/scene/building/layout'
 import { CUT_H, WALL_H, cutHeight, hides, sightPoints, wallHeight } from '@/scene/building/cutaway'
-import { capBoxes } from '@/scene/building/Walls'
+import { capBoxes, wallBoxes, type Box } from '@/scene/building/Walls'
 import { screenLines } from '@/scene/building/screens'
 import type { Meeting } from '@/scene/motion/placement'
 import { mn } from '@/i18n/mn'
@@ -115,4 +115,55 @@ describe('wall caps', () => {
     expect(cap[0].y1).toBeGreaterThanOrEqual(0.005)
     expect(doorCap!.y1).toBeGreaterThanOrEqual(WALL_H + 0.005)
   })
+})
+
+describe('wall boxes', () => {
+  type Range = [number, number]
+  const ext = (b: Box): Range[] => [[b.s0, b.s1], [b.y0, b.y1], [-b.t / 2, b.t / 2]] // s, y, z
+  const inside = (b: Box, p: number[]) => ext(b).every(([lo, hi], k) => p[k] > lo + 1e-9 && p[k] < hi - 1e-9)
+  /** Every pair of differently-made boxes whose faces share a plane, a direction and some area that a ray could still reach. */
+  function shared(boxes: Box[]) {
+    const hits: string[] = []
+    // the two ends of the wall meet the next wall in the corner, which hides them
+    const [lo, hi] = [Math.min(...boxes.map((b) => b.s0)), Math.max(...boxes.map((b) => b.s1))]
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]]
+        if (a.m === b.m) continue
+        const [ea, eb] = [ext(a), ext(b)]
+        for (let ax = 0; ax < 3; ax++)
+          for (const side of [0, 1]) {
+            if (Math.abs(ea[ax][side] - eb[ax][side]) > 1e-6 || (ax === 0 && (Math.abs(ea[0][side] - lo) < 1e-6 || Math.abs(ea[0][side] - hi) < 1e-6)) || (ax === 1 && !side && ea[1][0] === 0)) continue // wall ends sit in the corner, floor faces face the floor
+            const ov = [0, 1, 2].map((k): Range => [Math.max(ea[k][0], eb[k][0]), Math.min(ea[k][1], eb[k][1])])
+            const area = [0, 1, 2].filter((k) => k !== ax).reduce((p, k) => p * Math.max(0, ov[k][1] - ov[k][0]), 1)
+            if (area < 1e-4) continue
+            // a face buried inside a third box cannot flicker: look 1 mm out from a few points of the overlap
+            const exposed = [0.1, 0.5, 0.9].some((f) =>
+              [0.1, 0.5, 0.9].some((g) => {
+                const p = ov.map(([x0, x1], k) => x0 + (x1 - x0) * (k === ((ax + 1) % 3) ? f : g))
+                p[ax] = ea[ax][side] + (side ? 1e-3 : -1e-3)
+                return !boxes.some((o) => inside(o, p))
+              }),
+            )
+            if (exposed) hits.push(`${a.m} y${a.y0.toFixed(2)}-${a.y1.toFixed(2)} / ${b.m} y${b.y0.toFixed(2)}-${b.y1.toFixed(2)} share the ${'syz'[ax]}${side ? '+' : '-'} face at ${ea[ax][side].toFixed(2)}`)
+          }
+      }
+    return hits
+  }
+  const door = { center: [4, 0] as [number, number], width: 1.2 }
+  const walls: [string, WallSeg][] = [
+    ['solid, windows, door', { a: [0, 0], b: [8, 0], kind: 'outer', windows: true, door }],
+    ['solid, windows, no door', { a: [0, 0], b: [8, 0], kind: 'outer', windows: true }],
+    ['glass, door', { a: [0, 0], b: [8, 0], kind: 'glass', windows: false, door }],
+  ]
+  for (const hi of [true, false])
+    for (const [name, w] of walls)
+      it(`no wall has two materials sharing a face (${name}, hi=${hi})`, () => {
+        const boxes = wallBoxes(w, [], hi)
+        const dc = w.door ? w.door.center[0] : 0
+        const gaps: [number, number][] = w.door ? [[-0.1, dc - 0.6], [dc + 0.6, 8.1]] : [[-0.1, 8.1]]
+        const { cap, doorCap } = capBoxes(gaps, w.door && [dc - 0.6, dc + 0.6], 0.23, w.kind === 'glass' ? 'frame' : 'trim')
+        const lifted = [...cap.map((c) => ({ ...c, y0: c.y0 + WALL_H, y1: c.y1 + WALL_H })), ...(doorCap ? [doorCap] : [])]
+        expect(shared([...boxes, ...lifted])).toEqual([])
+      })
 })
