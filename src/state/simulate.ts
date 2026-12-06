@@ -46,7 +46,7 @@ const SCRIPT: Beat[] = [
   { at: 28000, bot: 'coach', kind: 'done', task: 'sim-goal', text: 'Зорилго бэлэн', result: 'Энэ долоо хоногт нэг л зүйлд төвлөр: offer.' },
 ]
 
-const STATUS_OF: Record<ReportKind, BotStatus> = { start: 'working', step: 'working', waiting: 'waiting', error: 'error', done: 'idle', reply: 'idle', idle: 'idle' }
+const STATUS_OF: Record<ReportKind, BotStatus> = { start: 'working', step: 'working', waiting: 'waiting', error: 'error', done: 'idle', reply: 'idle', idle: 'idle', checkin: 'idle' }
 
 export function simulateDay(seed: number): SimStep[] {
   const rand = mulberry32(seed)
@@ -69,7 +69,7 @@ export function simulateDay(seed: number): SimStep[] {
     if (beat.kind === 'waiting') task.question = { id: `q-${beat.task}`, text: beat.text, ...(beat.options ? { options: beat.options } : {}), ...(beat.approveInGrok ? { approveInGrok: true } : {}) }
     tasks.set(beat.task, task)
     const info = botInfo(beat.bot)
-    const bot: BotState = { id: beat.bot, name: EXTRA_BOTS[beat.bot]?.name ?? info.nameMn, team: EXTRA_BOTS[beat.bot]?.team ?? info.team, builtIn: info.builtIn, status: STATUS_OF[beat.kind], updatedAt: at, arrived: true, lastText: beat.text }
+    const bot: BotState = { id: beat.bot, name: EXTRA_BOTS[beat.bot]?.name ?? info.nameMn, team: EXTRA_BOTS[beat.bot]?.team ?? info.team, builtIn: info.builtIn, status: STATUS_OF[beat.kind], updatedAt: at, arrived: true, reported: true, lastText: beat.text }
     if (beat.kind !== 'done') bot.taskId = beat.task
     steps.push({ atMs: at, event: { type: 'task', task } })
     steps.push({ atMs: at, event: { type: 'bot', bot } })

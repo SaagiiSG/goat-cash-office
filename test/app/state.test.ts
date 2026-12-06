@@ -6,7 +6,7 @@ import { simulateDay } from '@/state/simulate'
 import { buildLayout } from '@/scene/building/layout'
 import { placeBots } from '@/scene/motion/placement'
 
-const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', name: 'Удирдагч', team: 'Стратеги', builtIn: true, status: 'idle', updatedAt: 0, arrived: true, ...over })
+const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', name: 'Удирдагч', team: 'Стратеги', builtIn: true, status: 'idle', updatedAt: 0, arrived: true, reported: true, ...over })
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'researcher', title: 'x', status: 'active', startedAt: 0, updatedAt: 0, ...over })
 
 describe('applyEvent', () => {
@@ -30,6 +30,10 @@ describe('applyEvent', () => {
     const s = applyEvent(emptySnapshot(), { type: 'bot-removed', id: 'coach' })
     expect(s.bots.map((b) => b.id)).not.toContain('coach')
     expect(s.bots).toHaveLength(6)
+  })
+
+  it('stores the connect click time', () => {
+    expect(applyEvent(emptySnapshot(), { type: 'connect', startedAt: 42 }).connectStartedAt).toBe(42)
   })
 
   it('replaces everything on a snapshot event', () => {

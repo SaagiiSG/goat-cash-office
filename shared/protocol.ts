@@ -1,7 +1,7 @@
 export type BotId = string
 export type Tier = 'T1' | 'T2' | 'T3'
 export type BotStatus = 'working' | 'idle' | 'waiting' | 'error'
-export type ReportKind = 'start' | 'step' | 'waiting' | 'error' | 'done' | 'reply' | 'idle'
+export type ReportKind = 'start' | 'step' | 'waiting' | 'error' | 'done' | 'reply' | 'idle' | 'checkin'
 
 export interface ReportIn {
   bot: BotId
@@ -56,6 +56,8 @@ export interface BotState {
   lastText?: string
   updatedAt: number
   arrived: boolean
+  /** True once the office has had at least one report from this bot. */
+  reported: boolean
   /** The bot's id in Grok, for the "open in Grok" link. */
   grokId?: string
 }
@@ -89,6 +91,8 @@ export interface Snapshot {
   card: Card
   tier: Tier
   onboarding: 'new' | 'asking' | 'done'
+  /** When the member last pressed "connect the team". */
+  connectStartedAt?: number
 }
 
 export type LiveEvent =
@@ -100,3 +104,4 @@ export type LiveEvent =
   | { type: 'feed'; item: FeedItem }
   | { type: 'card'; card: Card; tier: Tier }
   | { type: 'onboarding'; state: Snapshot['onboarding'] }
+  | { type: 'connect'; startedAt: number }

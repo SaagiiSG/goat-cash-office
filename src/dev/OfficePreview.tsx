@@ -16,7 +16,7 @@ export function OfficePreview() {
     const s = emptySnapshot()
     // ?bots=N (8-24) in all, counting the `sales` bot the simulated day adds: N-8 extra simulated bots, three to a team.
     const extra = Math.min(MAX_BOTS, Math.max(8, Number(params.get('bots')) || 8)) - 8
-    const more = Array.from({ length: extra }, (_, i): BotState => ({ id: `sim-${i + 1}`, name: `Bot ${i + 1}`, team: `Баг ${Math.floor(i / 3) + 1}`, builtIn: false, status: 'idle', updatedAt: 0, arrived: true }))
+    const more = Array.from({ length: extra }, (_, i): BotState => ({ id: `sim-${i + 1}`, name: `Bot ${i + 1}`, team: `Баг ${Math.floor(i / 3) + 1}`, builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true }))
     return {
       ...s,
       bots: [...s.bots, ...more].map((b) => ({ ...b, arrived: true, updatedAt: Date.now() })),

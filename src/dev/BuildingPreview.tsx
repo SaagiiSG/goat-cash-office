@@ -21,7 +21,7 @@ const TITLES = ['Шинэ hook бичих', 'Зарын төсөв шалгах'
 function fakeOffice(n: number): { snapshot: Snapshot; meetings: Meeting[] } {
   const s = emptySnapshot()
   const now = Date.now()
-  const extra = Array.from({ length: n - s.bots.length }, (_, i): BotState => ({ id: `x-${i + 1}`, name: `${EXTRA_NAMES[i % 6]} ${Math.floor(i / 6) + 1}`, team: EXTRA_TEAMS[i % 2], builtIn: false, status: 'idle', updatedAt: now, arrived: true }))
+  const extra = Array.from({ length: n - s.bots.length }, (_, i): BotState => ({ id: `x-${i + 1}`, name: `${EXTRA_NAMES[i % 6]} ${Math.floor(i / 6) + 1}`, team: EXTRA_TEAMS[i % 2], builtIn: false, status: 'idle', updatedAt: now, arrived: true, reported: true }))
   const bots = [...s.bots, ...extra].map((b, i): BotState => (i % 3 === 2 ? { ...b, arrived: true, status: 'idle' } : { ...b, arrived: true, status: 'working', taskId: `t-${b.id}`, updatedAt: now }))
   const tasks = bots.flatMap((b, i): Task[] => (b.taskId ? [{ id: b.taskId, bot: b.id, title: TITLES[i % TITLES.length], status: 'active', step: `${(i % 4) + 1}/4`, startedAt: now, updatedAt: now }] : []))
   tasks.push({ id: 'm-1', bot: 'researcher', title: 'Шинэ offer-ийн angle', status: 'active', startedAt: now, updatedAt: now, with: ['creative'] })

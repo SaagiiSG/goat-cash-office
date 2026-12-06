@@ -4,7 +4,7 @@ import type { Env } from './env'
 
 export { Office } from './office'
 
-const MEMBER_ROUTES = new Set(['/api/live', '/api/chat', '/api/chat/retry', '/api/onboarding/start'])
+const MEMBER_ROUTES = new Set(['/api/live', '/api/chat', '/api/chat/retry', '/api/onboarding/start', '/api/connect/start'])
 const BOT_ROUTES = new Set(['/api/report'])
 
 const isBot = async (req: Request, env: Env) => {

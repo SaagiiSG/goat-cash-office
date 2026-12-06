@@ -7,7 +7,7 @@ export const FEED_LIMIT = 200
 export function emptySnapshot(): Snapshot {
   return {
     version: OFFICE_VERSION,
-    bots: BUILT_IN.map((b) => ({ id: b.id, name: b.nameMn, team: b.team, builtIn: true, status: 'idle', updatedAt: 0, arrived: b.id === 'lead' })),
+    bots: BUILT_IN.map((b) => ({ id: b.id, name: b.nameMn, team: b.team, builtIn: true, status: 'idle', updatedAt: 0, arrived: b.id === 'lead', reported: false })),
     tasks: [],
     messages: [],
     feed: [],
@@ -44,5 +44,7 @@ export function applyEvent(s: Snapshot, e: LiveEvent): Snapshot {
       return { ...s, card: e.card, tier: e.tier }
     case 'onboarding':
       return { ...s, onboarding: e.state }
+    case 'connect':
+      return { ...s, connectStartedAt: e.startedAt }
   }
 }

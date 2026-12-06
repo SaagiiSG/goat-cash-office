@@ -195,6 +195,7 @@ describe('snapshot caps', () => {
 /** Puts the database back in the shape version 2 shipped: no v3 columns, schema_version 2. */
 function toV2Shape(sql: SqlStorage) {
   for (const col of ['name', 'team', 'role', 'built_in', 'created_at']) sql.exec(`ALTER TABLE bots DROP COLUMN ${col}`)
+  sql.exec('ALTER TABLE bots DROP COLUMN reported_at')
   sql.exec('ALTER TABLE tasks DROP COLUMN with_json')
   sql.exec('UPDATE schema_version SET v = 2')
 }
@@ -347,5 +348,75 @@ describe('upgrading an office from version 2', () => {
     expect(out.bots.find((r) => r.id === 'media')).toMatchObject({ name: 'Зар байршуулагч', team: 'Зар' })
     expect(out.kv).toBe(2)
     expect(out.tasks).toEqual(['t-old'])
+  })
+})
+
+describe('v4: the office knows which bots have reported', () => {
+  beforeEach(freshBots)
+
+  it('v4 backfills reported from feed rows and last_text', async () => {
+    const reported = await runInDurableObject(stub(), (o: Office) => {
+      const sql = o.ctx.storage.sql
+      sql.exec("INSERT INTO feed (at, bot, kind, text) VALUES (1, 'coach', 'done', 'x')")
+      sql.exec("UPDATE bots SET last_text = 'hi' WHERE id = 'media'")
+      sql.exec('ALTER TABLE bots DROP COLUMN reported_at')
+      sql.exec('UPDATE schema_version SET v = 3')
+      migrate(sql)
+      return Object.fromEntries(sql.exec<{ id: string; reported_at: number | null }>('SELECT id, reported_at FROM bots').toArray().map((r) => [r.id, r.reported_at !== null]))
+    })
+    expect(Object.keys(reported).filter((id) => reported[id]).sort()).toEqual(['coach', 'media'])
+  })
+
+  it.each(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle'])('every report kind sets reported: %s', async (kind) => {
+    expect((await bot('offer'))?.reported).toBe(false)
+    expect((await report({ bot: 'offer', kind, title: 'x', text: 'x' })).status).toBe(204)
+    expect((await bot('offer'))?.reported).toBe(true)
+  })
+
+  it('checkin marks reported and arrived but leaves status and task alone', async () => {
+    await report({ bot: 'coach', kind: 'start', task: 't1', title: 'ажил' })
+    await runInDurableObject(stub(), (o: Office) => o.ctx.storage.sql.exec("UPDATE bots SET reported_at = NULL, arrived = 0 WHERE id = 'coach'"))
+    expect((await report({ bot: 'coach', kind: 'checkin' })).status).toBe(204)
+    const s = await snapshot()
+    expect(s.bots.find((b) => b.id === 'coach')).toMatchObject({ status: 'working', taskId: 't1', reported: true, arrived: true, lastText: 'ажил' })
+    const lines = s.feed.filter((f) => f.kind === 'checkin')
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ bot: 'coach', text: 'Оффист холбогдлоо' })
+  })
+
+  it('checkin from an unknown valid id registers it, under the same cap and tombstone rules', async () => {
+    expect((await report({ bot: 'newbie', kind: 'checkin', text: 'сайн уу' })).status).toBe(204)
+    expect(await bot('newbie')).toMatchObject({ status: 'idle', reported: true, arrived: true })
+    expect((await snapshot()).feed.at(-1)).toMatchObject({ kind: 'checkin', text: 'сайн уу' })
+    for (let i = 0; i < 16; i++) await report({ bot: `b${i}`, kind: 'idle' })
+    expect((await snapshot()).bots).toHaveLength(24)
+    expect((await report({ bot: 'one-too-many', kind: 'checkin' })).status).toBe(409)
+  })
+})
+
+describe('connect start', () => {
+  const start = async (as: 'member' | 'bot' | 'anon') =>
+    exports.default.fetch('https://office.test/api/connect/start', {
+      method: 'POST',
+      headers: as === 'member' ? { cookie: `office_session=${await signSession('test-session-secret', Date.now())}` } : as === 'bot' ? { authorization: 'Bearer test-bot-key' } : {},
+    })
+
+  it('is member-only and stored, broadcast, and replaced by a second call', async () => {
+    expect((await start('bot')).status).toBe(401)
+    expect((await start('anon')).status).toBe(401)
+    const ws = (await stub().fetch('https://office/live', { headers: { upgrade: 'websocket' } })).webSocket!
+    ws.accept()
+    const got: LiveEvent[] = []
+    ws.addEventListener('message', (e) => got.push(JSON.parse(e.data as string)))
+    const first = (await (await start('member')).json()) as { startedAt: number }
+    expect(typeof first.startedAt).toBe('number')
+    expect((await snapshot()).connectStartedAt).toBe(first.startedAt)
+    await waitFor(() => got.some((e) => e.type === 'connect'))
+    expect(got.find((e) => e.type === 'connect')).toEqual({ type: 'connect', startedAt: first.startedAt })
+    await new Promise((r) => setTimeout(r, 5))
+    const second = (await (await start('member')).json()) as { startedAt: number }
+    expect(second.startedAt).toBeGreaterThan(first.startedAt)
+    expect((await snapshot()).connectStartedAt).toBe(second.startedAt)
+    ws.close()
   })
 })

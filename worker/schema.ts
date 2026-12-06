@@ -30,6 +30,11 @@ export const MIGRATIONS: string[][] = [
        ['creative', 'Креатив', 'Зар'], ['media', 'Зар байршуулагч', 'Зар'], ['analyst', 'Шинжээч', 'Зар']] as const
     ).map(([id, name, team]) => `UPDATE bots SET name = '${name}', team = '${team}', built_in = 1 WHERE id = '${id}'`),
   ],
+  // v4: when a bot first reported. Built-ins seeded at start-up have no feed row and no last_text, so they stay NULL.
+  [
+    'ALTER TABLE bots ADD COLUMN reported_at INTEGER',
+    'UPDATE bots SET reported_at = updated_at WHERE last_text IS NOT NULL OR id IN (SELECT DISTINCT bot FROM feed)',
+  ],
 ]
 
 export function migrate(sql: SqlStorage): void {

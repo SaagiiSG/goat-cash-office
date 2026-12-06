@@ -13,7 +13,7 @@ const LOGIN_WINDOW_MS = 60_000
 const LOGIN_MAX_FAILS = 5
 const KEEP_MS = 90 * 24 * 60 * 60 * 1000
 const PRUNE_EVERY_MS = 60 * 60 * 1000
-const KINDS = new Set<ReportKind>(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle'])
+const KINDS = new Set<ReportKind>(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle', 'checkin'])
 const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6, fact: 500, name: 40, team: 30, role: 120, with: 6 }
 const TEXT_FACTS = ['sell', 'channel', 'country', 'problem', 'goal', 'customer'] as const
 const NUMBER_FACTS = ['revenueUsd', 'adSpendUsd'] as const
@@ -110,7 +110,7 @@ const builtInRank = (id: string) => {
 
 function toBot(r: Row): BotState {
   const b: BotState = {
-    id: r.id as BotState['id'], name: (opt<string>(r.name) ?? r.id) as string, team: opt<string>(r.team) ?? DEFAULT_TEAM, builtIn: r.built_in === 1, status: r.status as BotState['status'], updatedAt: r.updated_at as number, arrived: r.arrived === 1,
+    id: r.id as BotState['id'], name: (opt<string>(r.name) ?? r.id) as string, team: opt<string>(r.team) ?? DEFAULT_TEAM, builtIn: r.built_in === 1, status: r.status as BotState['status'], updatedAt: r.updated_at as number, arrived: r.arrived === 1, reported: opt(r.reported_at) !== undefined,
   }
   if (opt(r.role)) b.role = r.role as string
   if (opt(r.task_id)) b.taskId = r.task_id as string
@@ -169,6 +169,7 @@ export class Office extends DurableObject<Env> {
     if (path === '/card' && req.method === 'PUT') return this.putCard(req)
     if (path === '/chat' && req.method === 'POST') return this.chat(req)
     if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)
+    if (path === '/connect/start' && req.method === 'POST') return this.startConnect()
     if (path === '/onboarding/start' && req.method === 'POST') return this.startOnboarding(req)
     if (path === '/hooks' && req.method === 'GET') return Response.json({ wired: this.botIds().filter((id) => this.hook(id)) })
     if (path === '/hooks' && req.method === 'PUT') return this.putHook(req)
@@ -207,6 +208,7 @@ export class Office extends DurableObject<Env> {
       card,
       tier: tierFromRevenue(card.revenueUsd),
       onboarding: (this.kv('onboarding') as Snapshot['onboarding']) ?? 'new',
+      ...(this.kv('connect_started_at') ? { connectStartedAt: Number(this.kv('connect_started_at')) } : {}),
     }
   }
 
@@ -246,7 +248,11 @@ export class Office extends DurableObject<Env> {
     if (r.name !== undefined || r.team !== undefined || r.role !== undefined)
       this.sql.exec('UPDATE bots SET name = COALESCE(?, name), team = COALESCE(?, team), role = COALESCE(?, role) WHERE id = ?', r.name ?? null, r.team ?? null, r.role ?? null, r.bot)
 
-    if (r.kind === 'reply') {
+    this.sql.exec('UPDATE bots SET reported_at = COALESCE(reported_at, ?) WHERE id = ?', now, r.bot)
+
+    if (r.kind === 'checkin') {
+      text = r.text ?? 'Оффист холбогдлоо' // only a feed line: what the bot is doing stays as it was
+    } else if (r.kind === 'reply') {
       const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: r.bot, from: r.bot, text, at: now, state: 'sent' }
       if (r.replyTo) msg.replyTo = r.replyTo
       this.sql.exec('INSERT INTO messages (id, bot, sender, text, at, reply_to, state) VALUES (?, ?, ?, ?, ?, ?, ?)', msg.id, msg.bot, msg.from, msg.text, msg.at, msg.replyTo ?? null, msg.state)
@@ -384,6 +390,13 @@ export class Office extends DurableObject<Env> {
       if (this.sql.exec('UPDATE bots SET arrived = 1 WHERE id = ? AND arrived = 0 RETURNING id', id).toArray().length) changed.push(this.bot(id))
     }
     return changed
+  }
+
+  private startConnect(): Response {
+    const startedAt = Date.now()
+    this.setKv('connect_started_at', String(startedAt))
+    this.broadcast({ type: 'connect', startedAt })
+    return Response.json({ startedAt })
   }
 
   private async startOnboarding(req: Request): Promise<Response> {

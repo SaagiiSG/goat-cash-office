@@ -13,7 +13,7 @@ export function UiPreview() {
   const [snapshot, setSnapshot] = useState<Snapshot>(() => {
     const s = emptySnapshot()
     const extra = Math.min(MAX_BOTS, Math.max(8, Number(params.get('bots')) || 8)) - 8
-    const more = Array.from({ length: extra }, (_, i): BotState => ({ id: `sim-${i + 1}`, name: `Bot ${i + 1}`, team: `Баг ${Math.floor(i / 3) + 1}`, builtIn: false, status: 'idle', updatedAt: 0, arrived: true }))
+    const more = Array.from({ length: extra }, (_, i): BotState => ({ id: `sim-${i + 1}`, name: `Bot ${i + 1}`, team: `Баг ${Math.floor(i / 3) + 1}`, builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true }))
     return {
       ...s,
       bots: [...s.bots, ...more].map((b) => ({ ...b, arrived: params.has('onboarding') ? ['lead', 'researcher'].includes(b.id) : true, updatedAt: Date.now() })),
