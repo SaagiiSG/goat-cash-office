@@ -1,52 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { BotState } from '@shared/protocol'
-import { BENCH_SEATS, DESKS, DOOR, OUTSIDE, type Vec3 } from '@/scene/layout'
-import { WALLS, createPlanner, planPath, segmentHitsRect, targetFor } from '@/scene/motion/paths'
-import { buildLayout, type Layout, type Rect as BRect, type WallSeg } from '@/scene/building/layout'
-
-const crossesAWall = (path: Vec3[]) =>
-  path.slice(1).some((p, i) => WALLS.some((w) => segmentHitsRect(path[i], p, w)))
+import { createPlanner, segmentHitsRect } from '@/scene/motion/paths'
+import { buildLayout, type Layout, type Rect as BRect, type Seat, type Vec3, type WallSeg } from '@/scene/building/layout'
 
 const near = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]) < 1e-6
-
-describe('planPath', () => {
-  it('walks from the door to the Media buyer desk without crossing a wall', () => {
-    const path = planPath(DOOR, DESKS.media.pos)
-    expect(near(path[0], DOOR)).toBe(true)
-    expect(near(path.at(-1)!, DESKS.media.pos)).toBe(true)
-    expect(crossesAWall(path)).toBe(false)
-  })
-
-  it('walks from the waiting room bench to the Lead desk without crossing a wall', () => {
-    const path = planPath(BENCH_SEATS[0], DESKS.lead.pos)
-    expect(crossesAWall(path)).toBe(false)
-    expect(near(path.at(-1)!, DESKS.lead.pos)).toBe(true)
-  })
-
-  it('walks between two cubicles without crossing a wall', () => {
-    expect(crossesAWall(planPath(DESKS.researcher.pos, DESKS.analyst.pos))).toBe(false)
-  })
-
-  it('returns a straight two-point path when nothing is in the way', () => {
-    expect(planPath([0, 0, 1], [2, 0, 1])).toHaveLength(2)
-  })
-})
-
-describe('targetFor', () => {
-  const bot = (over: Partial<BotState>): BotState => ({ id: 'offer', status: 'idle', updatedAt: 0, arrived: true, ...over })
-
-  it('sends a waiting bot to its bench seat', () => {
-    expect(targetFor(bot({ status: 'waiting' }), 'waiting', 2)).toEqual(BENCH_SEATS[2])
-  })
-
-  it('keeps a bot with an error at its desk', () => {
-    expect(targetFor(bot({ status: 'error' }), 'error', 0)).toEqual(DESKS.offer.pos)
-  })
-
-  it('keeps a bot that has not arrived outside the door', () => {
-    expect(targetFor(bot({ arrived: false }), 'idle', 0)).toEqual(OUTSIDE)
-  })
-})
 
 describe('customerLook', () => {
   it('reads the figure from the member’s words', async () => {
@@ -59,10 +15,16 @@ describe('customerLook', () => {
 })
 
 describe('overviewDistance', () => {
+  const goat = { minX: -15.85, maxX: 15.85, minZ: -12.55, maxZ: 10.4 }
   it('backs the camera off on narrow screens so the whole office fits', async () => {
     const { overviewDistance } = await import('@/scene/CameraRig')
-    expect(overviewDistance(1.6, 40)).toBeLessThan(overviewDistance(1.0, 40))
-    expect(overviewDistance(1.6, 40)).toBeGreaterThan(18)
+    expect(overviewDistance(goat, 1.6, 40)).toBeLessThan(overviewDistance(goat, 1.0, 40))
+    expect(overviewDistance(goat, 1.6, 40)).toBeGreaterThan(18)
+  })
+  it('backs off further for a bigger building', async () => {
+    const { overviewDistance } = await import('@/scene/CameraRig')
+    const big = { minX: -19, maxX: 19, minZ: -18, maxZ: 18 }
+    expect(overviewDistance(big, 1.6, 40)).toBeGreaterThan(overviewDistance(goat, 1.6, 40))
   })
 })
 
@@ -108,18 +70,41 @@ describe.each(CASES)('createPlanner on %s', (_name, input) => {
   const walls = layout.rooms.flatMap((r) => r.walls).flatMap(solids)
   const furniture = layout.furniture.map((f) => shrink(f.rect, 0.05))
   const goals = targets(layout)
+  const walk = (from: Vec3, to: Vec3) => {
+    const path = planner.planPath(from, to)
+    expect(near(path[0], from)).toBe(true)
+    expect(near(path.at(-1)!, to)).toBe(true)
+    for (let i = 1; i < path.length; i++) {
+      const bad = [...walls, ...furniture].some((r) => segmentHitsRect(path[i - 1], path[i], r))
+      if (bad) throw new Error(`path ${from.join(',')} → ${to.join(',')} crosses an obstacle between ${path[i - 1]} and ${path[i]}`)
+    }
+  }
+  const desks = Object.values(layout.desks)
+  const meeting = layout.rooms.find((r) => r.kind === 'meeting')!.table!
 
   it('walks from outside to every seat through doors, around furniture', () => {
     expect(goals.length).toBeGreaterThan(0)
-    for (const to of goals) {
-      const path = planner.planPath(layout.outside, to)
-      expect(near(path[0], layout.outside)).toBe(true)
-      expect(near(path.at(-1)!, to)).toBe(true)
-      for (let i = 1; i < path.length; i++) {
-        const bad = [...walls, ...furniture].some((r) => segmentHitsRect(path[i - 1], path[i], r))
-        if (bad) throw new Error(`path to ${to.join(',')} crosses an obstacle between ${path[i - 1]} and ${path[i]}`)
+    for (const to of goals) walk(layout.outside, to)
+  })
+
+  it('walks seat to seat: a desk to its bench seat, a lounge seat and the meeting table, and back', () => {
+    desks.forEach((d, i) => {
+      const pairs: [Seat, Seat][] = [
+        [d, layout.bench[i % layout.bench.length]],
+        [d, layout.lounge[i % layout.lounge.length]],
+        [d, meeting.chairs[i % meeting.chairs.length]],
+      ]
+      for (const [a, b] of pairs) {
+        walk(a.pos, b.pos)
+        walk(b.pos, a.pos)
       }
-    }
+    })
+  })
+
+  it('reaches every standing spot around the team tables from a desk', () => {
+    const standing = layout.rooms.flatMap((r) => r.table?.standing ?? [])
+    expect(standing.length).toBeGreaterThan(0)
+    for (const s of standing) walk(desks[0].pos, s.pos)
   })
 
   it('returns exactly [from, to] on a clear straight line', () => {

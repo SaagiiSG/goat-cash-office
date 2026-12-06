@@ -1,5 +1,5 @@
 import { teamKey } from '@shared/bots'
-import type { Snapshot } from '@shared/protocol'
+import type { Snapshot, Task } from '@shared/protocol'
 import type { Layout, RoomPlan, Seat, TablePlan } from '@/scene/building/layout'
 import { displayStatus } from '@/state/derive'
 
@@ -9,6 +9,18 @@ export interface PlaceContext { now: number; handoffs: { key: string; from: stri
 export interface Placement { spot: Record<string, Seat & { seated: boolean }>; meetings: Meeting[] }
 
 const MEETING_ROOM = 'meeting'
+const HANDOFF_FRESH_MS = 60_000
+
+/**
+ * Handoffs that finished since the office opened, keyed by the finished task's id: the first call only remembers what is
+ * already done (old handoffs aren't replayed), and one older than a minute is ignored.
+ */
+export function freshHandoffs(seen: Set<string> | null, tasks: Task[], now: number): { seen: Set<string>; fresh: PlaceContext['handoffs'] } {
+  const done = tasks.filter((t) => t.status === 'done' && t.handoffTo)
+  if (!seen) return { seen: new Set(done.map((t) => t.id)), fresh: [] }
+  const fresh = done.filter((t) => !seen.has(t.id) && now - t.updatedAt < HANDOFF_FRESH_MS)
+  return { seen: new Set([...seen, ...fresh.map((t) => t.id)]), fresh: fresh.map((t) => ({ key: t.id, from: t.bot, to: t.handoffTo! })) }
+}
 
 export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext): Placement {
   const bots = snapshot.bots

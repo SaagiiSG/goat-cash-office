@@ -76,6 +76,7 @@ export interface BotParts {
   upper: THREE.Group
   head: THREE.Group
   arms: THREE.Group[]
+  legs: THREE.Mesh[]
   eyes: THREE.Group[]
   feather: THREE.Group
   markers: Record<MarkerKind, THREE.Group>
@@ -95,11 +96,12 @@ export function buildBot(prop: BotProp | undefined, quality: Quality): BotParts 
   const upper = new THREE.Group()
   root.add(upper)
 
-  for (const s of [-1, 1]) {
+  const legs = [-1, 1].map((s) => {
     const leg = mesh(new THREE.CapsuleGeometry(0.095, 0.06, 8, 16), M.dark)
     leg.position.set(s * 0.17, 0.125, 0.02)
     root.add(leg)
-  }
+    return leg
+  })
 
   const prof = new THREE.SplineCurve(
     [[0.001, 0.08], [0.24, 0.095], [0.36, 0.15], [0.42, 0.26], [0.435, 0.38], [0.42, 0.5], [0.37, 0.62], [0.27, 0.71], [0.12, 0.77], [0.001, 0.79]].map(
@@ -242,7 +244,7 @@ export function buildBot(prop: BotProp | undefined, quality: Quality): BotParts 
   }
 
   return {
-    root, upper, head, arms, eyes, feather, markers, envelope, prop: held, eyeMat, markerMat,
+    root, upper, head, arms, legs, eyes, feather, markers, envelope, prop: held, eyeMat, markerMat,
     dispose() {
       // Shared materials and fur stay cached; geometries are per bot.
       root.traverse((o) => {

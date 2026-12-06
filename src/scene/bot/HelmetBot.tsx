@@ -16,6 +16,8 @@ export interface HelmetBotProps {
   lookAt?: THREE.Vector3
   walking?: boolean
   carrying?: boolean
+  /** Sitting on a chair, sofa or bench: body at seat height, legs forward. */
+  seated?: boolean
   position?: [number, number, number]
   rotationY?: number
   onClick?: (e: ThreeEvent<MouseEvent>) => void
@@ -26,8 +28,13 @@ export interface HelmetBotProps {
 const EYE: Record<DisplayStatus, string> = { working: '#ffd25e', idle: '#ffd25e', waiting: '#ff9d1c', error: '#ff3030', stale: '#9aa3ad' }
 const MARKER: Partial<Record<DisplayStatus, string>> = { waiting: '#ffa31a', error: '#ff2b2b', stale: '#b8c0c9' }
 const tmp = new THREE.Vector3()
+/** How big the office draws a bot: about 1.45 m to the helmet's top, so it fits real-size desks, chairs and sofas. */
+export const BOT_SCALE = 0.85
+const SEAT_H = 0.48 // metres: the chairs', sofas' and benches' seat height
+// In the bot's own units: the shell's bottom (y 0.08) rests on the seat, set back 12 cm onto the cushion.
+const SIT = { lift: SEAT_H / BOT_SCALE - 0.08, back: 0.12 / BOT_SCALE }
 
-export function HelmetBot({ status, prop, quality = 'high', lookAt, walking = false, carrying = false, position, rotationY = 0, onClick, onPointerOver, onPointerOut }: HelmetBotProps) {
+export function HelmetBot({ status, prop, quality = 'high', lookAt, walking = false, carrying = false, seated = false, position, rotationY = 0, onClick, onPointerOver, onPointerOut }: HelmetBotProps) {
   const parts = useMemo(() => buildBot(prop, quality), [prop, quality])
   useEffect(() => () => parts.dispose(), [parts])
   const phase = useMemo(() => Math.random() * 10, [])
@@ -44,6 +51,14 @@ export function HelmetBot({ status, prop, quality = 'high', lookAt, walking = fa
     parts.envelope.visible = carrying
     parts.prop.visible = !carrying
   }, [parts, carrying])
+
+  useEffect(() => {
+    parts.root.position.set(0, seated ? SIT.lift : 0, seated ? -SIT.back : 0)
+    parts.legs.forEach((leg, i) => {
+      leg.rotation.x = seated ? Math.PI / 2 : 0
+      leg.position.set((i ? 1 : -1) * 0.17, seated ? 0.1 : 0.125, seated ? 0.22 : 0.02)
+    })
+  }, [parts, seated])
 
   useFrame((state) => {
     const t = state.clock.elapsedTime + phase

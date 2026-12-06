@@ -1,23 +1,30 @@
 import { Billboard } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { Card } from '@shared/protocol'
 import { mn } from '@/i18n/mn'
+import type { Layout, Vec3 } from './building/layout'
 import { customerLook } from './customerLook'
-import { CUSTOMER_LOOP, DOOR, type Vec3 } from './layout'
-import { planPath } from './motion/paths'
+import { createPlanner } from './motion/paths'
 import { Sign } from './room/Furniture'
 
 const SPEED = 0.9
 
-/** The target customer: a person in the bots' chibi style, wandering the open middle of the office. */
-export function Customer({ card, reducedMotion }: { card: Card; reducedMotion: boolean }) {
+/** The target customer: a person in the bots' chibi style, walking in at the front door, then round the hall's open floor. */
+export function Customer({ card, layout, reducedMotion }: { card: Card; layout: Layout; reducedMotion: boolean }) {
   const look = customerLook(card.customer)
   const group = useRef<THREE.Group>(null)
-  const route = useRef<Vec3[]>([...planPath(DOOR, CUSTOMER_LOOP[0]).slice(1)])
+  const loop = layout.customerLoop
+  const route = useRef<Vec3[]>([])
   const loopIndex = useRef(0)
-  const pos = useRef(new THREE.Vector3(...(reducedMotion ? CUSTOMER_LOOP[0] : DOOR)))
+  const pos = useRef(new THREE.Vector3(...(reducedMotion ? loop[0] : layout.frontDoor)))
+  // a new building: walk from wherever she stands to the start of its loop
+  useEffect(() => {
+    loopIndex.current = 0
+    if (reducedMotion) pos.current.set(...loop[0])
+    route.current = reducedMotion ? [] : createPlanner(layout).planPath([pos.current.x, 0, pos.current.z], loop[0]).slice(1)
+  }, [layout, loop, reducedMotion])
   const colors = useMemo(
     () => (look === 'woman' ? { body: '#c25b78', hair: '#3a2a22' } : look === 'man' ? { body: '#3f6e8c', hair: '#2a2420' } : { body: '#6a8f6a', hair: '#4a3a2e' }),
     [look],
@@ -28,8 +35,8 @@ export function Customer({ card, reducedMotion }: { card: Card; reducedMotion: b
     if (!g) return
     if (!reducedMotion) {
       if (!route.current.length) {
-        loopIndex.current = (loopIndex.current + 1) % CUSTOMER_LOOP.length
-        route.current = [CUSTOMER_LOOP[loopIndex.current]]
+        loopIndex.current = (loopIndex.current + 1) % loop.length
+        route.current = [loop[loopIndex.current]]
       }
       const next = route.current[0]
       const dir = new THREE.Vector3(next[0] - pos.current.x, 0, next[2] - pos.current.z)

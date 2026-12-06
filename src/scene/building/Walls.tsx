@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Quality } from '../bot/materials'
@@ -126,13 +126,14 @@ function useWallMaterials(night: boolean): Record<Mat, THREE.Material> {
   return mats
 }
 
-const approach = (h: number, target: number, dt: number) => h + (target - h) * Math.min(1, dt * 9)
+/** Eases a wall's height toward its target; snaps on the first frame (h is NaN) and with reduced motion. */
+const approach = (h: number, target: number, dt: number, snap: boolean) => (snap || Number.isNaN(h) ? target : h + (target - h) * Math.min(1, dt * 9))
 
 /**
  * Every wall of the building. The parts below knee height never move and are merged into a few meshes; each wall's
  * upper part is its own group that sinks per frame (no React render) when the camera looks at the room through it.
  */
-export function Walls({ layout, night, quality }: { layout: Layout; night: boolean; quality: Quality }) {
+export function Walls({ layout, night, quality, reducedMotion }: { layout: Layout; night: boolean; quality: Quality; reducedMotion: boolean }) {
   const hi = quality === 'high'
   const mats = useWallMaterials(night)
   const built = useMemo(() => {
@@ -184,12 +185,14 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
   )
 
   const refs = useRef<{ upper: THREE.Group | null; cap: THREE.Mesh | null; h: number }[]>([])
+  // a rebuilt building starts fresh: its walls take their height on the first frame
+  useLayoutEffect(() => refs.current.forEach((r) => r && (r.h = NaN)), [built])
   useFrame(({ camera }, dt) => {
     const cam: Vec3 = [camera.position.x, camera.position.y, camera.position.z]
     built.walls.forEach((w, i) => {
       const r = refs.current[i]
       if (!r?.upper || !r.cap) return
-      r.h = approach(r.h, wallHeight(w.wall, cam, w.center, built.points), dt)
+      r.h = approach(r.h, wallHeight(w.wall, cam, w.center, built.points), dt, reducedMotion)
       r.upper.visible = r.h > CUT_H + 0.01
       r.upper.scale.y = Math.max(1e-3, (r.h - CUT_H) / (WALL_H - CUT_H))
       r.cap.position.y = r.h
@@ -205,7 +208,7 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
         <group key={i} position={[w.wall.a[0], 0, w.wall.a[1]]} rotation-y={w.angle}>
           <group
             ref={(g) => {
-              refs.current[i] = { ...(refs.current[i] ?? { h: WALL_H, cap: null }), upper: g }
+              refs.current[i] = { ...(refs.current[i] ?? { h: NaN, cap: null }), upper: g }
             }}
             position-y={CUT_H}
           >
@@ -215,7 +218,7 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
           </group>
           <mesh
             ref={(c) => {
-              refs.current[i] = { ...(refs.current[i] ?? { h: WALL_H, upper: null }), cap: c }
+              refs.current[i] = { ...(refs.current[i] ?? { h: NaN, upper: null }), cap: c }
             }}
             geometry={w.cap}
             material={mats[w.capMat]}
@@ -228,14 +231,15 @@ export function Walls({ layout, night, quality }: { layout: Layout; night: boole
 }
 
 /** Something hung on a wall (a screen, the card board): hidden while that wall is cut down. */
-export function WallMount({ layout, at, children }: { layout: Layout; at: Vec3; children: ReactNode }) {
+export function WallMount({ layout, at, reducedMotion, children }: { layout: Layout; at: Vec3; reducedMotion: boolean; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null)
   const host = useMemo(() => wallAt(layout, at), [layout, at])
   const points = useMemo(() => sightPoints(layout), [layout])
-  const h = useRef(WALL_H)
+  const h = useRef(NaN)
+  useLayoutEffect(() => void (h.current = NaN), [host])
   useFrame(({ camera }, dt) => {
     if (!host || !ref.current) return
-    h.current = approach(h.current, wallHeight(host.wall, [camera.position.x, camera.position.y, camera.position.z], host.center, points), dt)
+    h.current = approach(h.current, wallHeight(host.wall, [camera.position.x, camera.position.y, camera.position.z], host.center, points), dt, reducedMotion)
     ref.current.visible = h.current > WALL_H - 0.3
   })
   return <group ref={ref}>{children}</group>

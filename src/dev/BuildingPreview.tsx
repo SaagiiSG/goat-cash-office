@@ -82,7 +82,7 @@ export function BuildingPreview() {
         <directionalLight position={L.sunPos.map((v) => (v / sun) * 50) as [number, number, number]} intensity={L.sunI} color={L.sun} castShadow shadow-mapSize={quality === 'high' ? [4096, 4096] : [1024, 1024]} shadow-normalBias={0.03} shadow-bias={-0.0004}>
           <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 1, 120]} />
         </directionalLight>
-        <Building layout={layout} snapshot={snapshot} meetings={meetings} night={night} quality={quality} onDoorClick={(id) => console.info('door', id)} />
+        <Building layout={layout} snapshot={snapshot} meetings={meetings} night={night} quality={quality} reducedMotion={false} onDoorClick={(id) => console.info('door', id)} />
         <OrbitControls makeDefault target={[cx, 0.4, cz]} maxPolarAngle={1.4} />
         {quality === 'high' ? (
           <EffectComposer>

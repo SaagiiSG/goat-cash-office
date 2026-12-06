@@ -19,6 +19,8 @@ export interface BuildingProps {
   meetings: Meeting[]
   night: boolean
   quality: Quality
+  /** Walls and wall screens cut instead of easing. */
+  reducedMotion: boolean
   onDoorClick: (roomId: string) => void
 }
 
@@ -203,7 +205,7 @@ function Batched({ deps, children }: { deps: unknown[]; children: ReactNode }) {
 }
 
 /** The generated building (spec §6): floors per space, walls with the dollhouse cutaway, furniture, screens, lights. */
-export function Building({ layout, snapshot, meetings, night, quality, onDoorClick }: BuildingProps) {
+export function Building({ layout, snapshot, meetings, night, quality, reducedMotion, onDoorClick }: BuildingProps) {
   const hi = quality === 'high'
   const light = night && hi
   const sofas = layout.furniture.filter((f) => f.kind === 'sofa')
@@ -214,7 +216,7 @@ export function Building({ layout, snapshot, meetings, night, quality, onDoorCli
         {layout.rooms.map((r) => (
           <Floor key={r.id} room={r} />
         ))}
-        <Walls layout={layout} night={night} quality={quality} />
+        <Walls layout={layout} night={night} quality={quality} reducedMotion={reducedMotion} />
 
         <Batched deps={[layout, night, hi]}>
           {Object.entries(layout.desks).map(([id, s]) => (
@@ -288,7 +290,7 @@ export function Building({ layout, snapshot, meetings, night, quality, onDoorCli
         {layout.rooms.map((r) => (
           <group key={r.id}>
             {r.screen && (r.kind === 'wing' || r.kind === 'meeting') && (
-              <WallMount layout={layout} at={r.screen.pos}>
+              <WallMount layout={layout} reducedMotion={reducedMotion} at={r.screen.pos}>
                 <group position={at(r.screen, 0.004)} rotation-y={r.screen.facing}>
                   <WallScreen lines={screenLines(r, snapshot, meetings)} width={SCREEN_W} night={night} />
                 </group>
@@ -297,7 +299,7 @@ export function Building({ layout, snapshot, meetings, night, quality, onDoorCli
             {r.memberView && <DoorHit room={r} onDoorClick={onDoorClick} />}
           </group>
         ))}
-        <WallMount layout={layout} at={layout.board.pos}>
+        <WallMount layout={layout} reducedMotion={reducedMotion} at={layout.board.pos}>
           <group position={at(layout.board, 0.16)} rotation-y={layout.board.facing}>
             <BusinessCardBoard card={snapshot.card} tier={snapshot.tier} />
           </group>

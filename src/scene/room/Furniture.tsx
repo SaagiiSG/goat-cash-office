@@ -5,7 +5,7 @@ import { textTexture } from './signs'
 const WOOD = '#7a4e2c'
 const DARK = '#2a2b30'
 
-/** A desk the bot stands behind, monitor facing the bot, chair behind it. Origin = where the bot stands. `light: false` keeps the lamp's glow but drops its point light. */
+/** A desk the bot sits at, monitor facing the bot, its chair under the bot. Origin = the bot's spot. `light: false` keeps the lamp's glow but drops its point light. */
 export function Desk({ lampOn, light = true }: { lampOn: boolean; light?: boolean }) {
   return (
     <group>
@@ -67,8 +67,8 @@ export function Desk({ lampOn, light = true }: { lampOn: boolean; light?: boolea
           {lampOn && light && <pointLight position={[-0.1, 0.35, 0]} intensity={2.2} distance={3.2} decay={2} color="#ffcf86" />}
         </group>
       </group>
-      {/* chair behind the bot */}
-      <group position={[0, 0, -0.55]}>
+      {/* chair under the bot: a seated bot sits on it (HelmetBot's sitting pose sets it back about this much) */}
+      <group position={[0, 0, -0.12]}>
         <mesh position={[0, 0.48, 0]} castShadow>
           <boxGeometry args={[0.62, 0.08, 0.58]} />
           <meshStandardMaterial color={DARK} roughness={0.7} />

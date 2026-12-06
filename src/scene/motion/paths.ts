@@ -1,43 +1,6 @@
-import type { BotState, BotStatus } from '@shared/protocol'
-import type { Layout, WallSeg } from '../building/layout'
-import { BENCH_SEATS, CUBICLES, DESKS, OUTSIDE, STUDIO, WAITING_ROOM, type Vec3 } from '../layout'
-
-export interface Rect {
-  minX: number
-  maxX: number
-  minZ: number
-  maxZ: number
-}
-
-const T = 0.06 // half wall thickness
-
-function roomWalls(center: Vec3, size: [number, number]): Rect[] {
-  const x0 = center[0] - size[0] / 2
-  const x1 = center[0] + size[0] / 2
-  const z0 = center[2] - size[1] / 2
-  const z1 = center[2] + size[1] / 2
-  // back + both sides; every room is open toward the front (+z)
-  return [
-    { minX: x0, maxX: x1, minZ: z0 - T, maxZ: z0 + T },
-    { minX: x0 - T, maxX: x0 + T, minZ: z0, maxZ: z1 },
-    { minX: x1 - T, maxX: x1 + T, minZ: z0, maxZ: z1 },
-  ]
-}
-
-/** Every partition wall in the office. */
-export const WALLS: Rect[] = [
-  ...Object.values(CUBICLES).flatMap((c) => roomWalls(c.center, c.size)),
-  ...roomWalls(WAITING_ROOM.center, WAITING_ROOM.size),
-  ...roomWalls(STUDIO.center, STUDIO.size),
-]
-
-/** Desk tops sit 0.85 in front of where each bot stands. */
-const DESK_RECTS: Rect[] = Object.values(DESKS).map(({ pos }) => ({ minX: pos[0] - 0.75, maxX: pos[0] + 0.75, minZ: pos[2] + 0.49, maxZ: pos[2] + 1.21 }))
+import type { Layout, Rect, Vec3, WallSeg } from '../building/layout'
 
 const grow = (r: Rect, d: number): Rect => ({ minX: r.minX - d, maxX: r.maxX + d, minZ: r.minZ - d, maxZ: r.maxZ + d })
-// Grid planning keeps a wide berth; line-of-sight smoothing is a little more lenient.
-const PLAN_OBSTACLES = [...WALLS.map((w) => grow(w, 0.4)), ...DESK_RECTS.map((d) => grow(d, 0.3))]
-const SIGHT_OBSTACLES = [...WALLS.map((w) => grow(w, 0.3)), ...DESK_RECTS.map((d) => grow(d, 0.15))]
 
 /** Does segment a→b touch rect r? (Liang–Barsky on the floor plane.) */
 export function segmentHitsRect(a: Vec3, b: Vec3, r: Rect): boolean {
@@ -62,28 +25,6 @@ export function segmentHitsRect(a: Vec3, b: Vec3, r: Rect): boolean {
     }
   }
   return true
-}
-
-const clear = (a: Vec3, b: Vec3) => !SIGHT_OBSTACLES.some((r) => segmentHitsRect(a, b, r))
-
-const G = { minX: -12.6, minZ: -8.2, maxX: 12.6, maxZ: 10.6, step: 0.2 }
-const COLS = Math.round((G.maxX - G.minX) / G.step) + 1
-const ROWS = Math.round((G.maxZ - G.minZ) / G.step) + 1
-const cellX = (i: number) => G.minX + (i % COLS) * G.step
-const cellZ = (i: number) => G.minZ + Math.floor(i / COLS) * G.step
-const toCell = (p: Vec3) =>
-  Math.min(ROWS - 1, Math.max(0, Math.round((p[2] - G.minZ) / G.step))) * COLS + Math.min(COLS - 1, Math.max(0, Math.round((p[0] - G.minX) / G.step)))
-
-let blocked: Uint8Array | null = null
-function blockedGrid(): Uint8Array {
-  if (blocked) return blocked
-  blocked = new Uint8Array(COLS * ROWS)
-  for (let i = 0; i < blocked.length; i++) {
-    const x = cellX(i)
-    const z = cellZ(i)
-    blocked[i] = PLAN_OBSTACLES.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) ? 1 : 0
-  }
-  return blocked
 }
 
 function astar(grid: Uint8Array, COLS: number, ROWS: number, start: number, goal: number, extraFree?: Set<number>): number[] | null {
@@ -159,33 +100,6 @@ function astar(grid: Uint8Array, COLS: number, ROWS: number, start: number, goal
   }
   return null
 }
-
-/** Waypoints from one spot to another that walk around cubicle walls and desks. */
-export function planPath(from: Vec3, to: Vec3): Vec3[] {
-  if (clear(from, to)) return [from, to]
-  const cells = astar(blockedGrid(), COLS, ROWS, toCell(from), toCell(to))
-  if (!cells) return [from, to] // shortcut: no route found, walk straight; can't happen with the fixed layout
-  const pts: Vec3[] = [from, ...cells.slice(1, -1).map((c) => [cellX(c), 0, cellZ(c)] as Vec3), to]
-  // string pulling: keep only the points needed for clear straight lines
-  const out: Vec3[] = [pts[0]]
-  let i = 0
-  while (i < pts.length - 1) {
-    let j = pts.length - 1
-    while (j > i + 1 && !clear(pts[i], pts[j])) j--
-    out.push(pts[j])
-    i = j
-  }
-  return out
-}
-
-/** Where a bot should be right now. */
-export function targetFor(bot: BotState, display: BotStatus | 'stale', seatIndex: number): Vec3 {
-  if (!bot.arrived) return OUTSIDE
-  if (display === 'waiting') return BENCH_SEATS[seatIndex % BENCH_SEATS.length]
-  return DESKS[bot.id].pos
-}
-
-// ---- Planner for the generated building -------------------------------------------------------------------------
 
 const STEP = 0.2 // grid cell size, metres
 const WALL_HALF = 0.06 // half wall thickness

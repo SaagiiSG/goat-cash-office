@@ -8,6 +8,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion'
 import { hasWebGL } from '@/lib/webgl'
 import { useIsPhone } from '@/lib/useIsPhone'
 import { pickQuality } from '@/scene/quality'
+import { useLayout } from '@/scene/building/useLayout'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
@@ -29,6 +30,7 @@ import { ResultReader } from './ResultReader'
 import { useShortcuts } from './shortcuts'
 import { TopBar } from './TopBar'
 
+const NO_BOTS: never[] = []
 const OfficeScene = lazy(() => import('@/scene/OfficeScene').then((m) => ({ default: m.OfficeScene })))
 
 /** If WebGL dies at runtime, fall back to the calm background instead of a blank screen. */
@@ -81,6 +83,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('now')
   const [editCard, setEditCard] = useState(false)
   const snapshot = api.snapshot
+  const layout = useLayout(snapshot?.bots ?? NO_BOTS)
 
   const waiting = snapshot ? counts(snapshot, now).waiting : 0
   useEffect(() => {
@@ -134,6 +137,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
             <Suspense fallback={null}>
               <OfficeScene
                 snapshot={snapshot}
+                layout={layout}
                 timeOfDay={timeOfDay}
                 quality={quality.level}
                 focus={chatBot ?? undefined}

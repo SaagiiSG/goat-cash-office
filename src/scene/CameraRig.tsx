@@ -1,22 +1,18 @@
 import { CameraControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
-import type { BotId } from '@shared/protocol'
-import { DESKS } from './layout'
+import type { Rect, Seat } from './building/layout'
 
-const TARGET = { x: 0, y: 0.4, z: -0.2 }
+const TARGET_Y = 0.4
 const DIR = { y: 0.616, z: 0.788 } // ~38° down, looking at the office from the open front
-// The cubicles span about ±11.5; the outer walls may tuck under panel edges.
-const HALF_W = 11.6
-const HALF_D = 7.2
 
 /**
- * How far back the overview camera sits so the whole office fits the free part of the screen.
+ * How far back the overview camera sits so the whole building fits the free part of the screen.
  * aspect = free width / window height; heightShare = free height / window height.
  */
-export function overviewDistance(aspect: number, vfovDeg: number, heightShare = 1): number {
+export function overviewDistance(bounds: Rect, aspect: number, vfovDeg: number, heightShare = 1): number {
   const t = Math.tan((vfovDeg * Math.PI) / 360)
-  return Math.max(HALF_W / (t * aspect), HALF_D / (t * heightShare) / 0.95)
+  return Math.max((bounds.maxX - bounds.minX) / 2 / (t * aspect), (bounds.maxZ - bounds.minZ) / 2 / (t * heightShare) / 0.95)
 }
 
 /** Screen space covered by panels, in CSS pixels. The office is framed into what's left. */
@@ -29,14 +25,16 @@ export interface Insets {
 export const NO_INSETS: Insets = { left: 0, right: 0, top: 0, bottom: 0 }
 
 export interface CameraRigProps {
-  focus?: BotId
+  bounds: Rect
+  /** The focused bot's spot. */
+  focus?: Seat
   filmMode: boolean
   locked: boolean
   reducedMotion: boolean
   insets?: Insets
 }
 
-export function CameraRig({ focus, filmMode, locked, reducedMotion, insets = NO_INSETS }: CameraRigProps) {
+export function CameraRig({ bounds, focus, filmMode, locked, reducedMotion, insets = NO_INSETS }: CameraRigProps) {
   const ref = useRef<CameraControls>(null)
   const size = useThree((s) => s.size)
   const fov = useThree((s) => ('fov' in s.camera ? (s.camera.fov as number) : 40))
@@ -60,20 +58,24 @@ export function CameraRig({ focus, filmMode, locked, reducedMotion, insets = NO_
     }
   }, [camera, size.width, size.height, inset.left, inset.top, freeW, freeH])
 
+  // plain numbers, so a new placement object with the same spot doesn't restart the glide
+  const [fx, fz] = focus ? [focus.pos[0], focus.pos[2]] : [undefined, undefined]
+  const { minX, maxX, minZ, maxZ } = bounds
   useEffect(() => {
     const c = ref.current
     if (!c) return
     const animate = !reducedMotion
     if (filmMode) {
       void c.setLookAt(0, 6.8, 10.5, 0, 1.0, -2.8, animate)
-    } else if (focus) {
-      const [x, , z] = DESKS[focus].pos
-      void c.setLookAt(x, 4.4, z + 7.2, x, 1.3, z + 0.4, animate)
+    } else if (fx !== undefined && fz !== undefined) {
+      void c.setLookAt(fx, 4.4, fz + 7.2, fx, 1.3, fz + 0.4, animate)
     } else {
-      const d = overviewDistance(freeW / size.height, fov, freeH / size.height)
-      void c.setLookAt(TARGET.x, TARGET.y + DIR.y * d, TARGET.z + DIR.z * d, TARGET.x, TARGET.y, TARGET.z, animate)
+      const box = { minX, maxX, minZ, maxZ }
+      const [cx, cz] = [(minX + maxX) / 2, (minZ + maxZ) / 2]
+      const d = overviewDistance(box, freeW / size.height, fov, freeH / size.height)
+      void c.setLookAt(cx, TARGET_Y + DIR.y * d, cz + DIR.z * d, cx, TARGET_Y, cz, animate)
     }
-  }, [focus, filmMode, size.width, size.height, fov, reducedMotion, freeW, freeH])
+  }, [fx, fz, minX, maxX, minZ, maxZ, filmMode, size.width, size.height, fov, reducedMotion, freeW, freeH])
 
   // Film mode: a slow side-to-side drift, made for 9:16 recording.
   useFrame((state) => {

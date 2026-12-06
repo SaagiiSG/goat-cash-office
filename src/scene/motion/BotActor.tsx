@@ -5,67 +5,51 @@ import * as THREE from 'three'
 import { botInfo } from '@shared/bots'
 import type { BotId, BotState } from '@shared/protocol'
 import { mn } from '@/i18n/mn'
-import { HelmetBot, type DisplayStatus } from '../bot/HelmetBot'
+import { BOT_SCALE, HelmetBot, type DisplayStatus } from '../bot/HelmetBot'
 import type { Quality } from '../bot/materials'
-import { DESKS, OUTSIDE, type Vec3 } from '../layout'
-import { planPath, targetFor } from './paths'
+import type { Seat, Vec3 } from '../building/layout'
+import type { Planner } from './paths'
 
-export const BOT_SCALE = 1.3
-const SPEED = 2.2 // world units per second
-const HANDOFF_PAUSE_S = 1.6
-
-export interface Handoff {
-  to: BotId
-  key: string
-}
+export const SPEED = 2.2 // metres per second
 
 export interface BotActorProps {
   bot: BotState
   display: DisplayStatus
-  seatIndex: number
+  /** Where placement puts the bot now; it walks there through the building's doors. */
+  spot: Seat & { seated: boolean }
+  planner: Planner
   quality: Quality
   reducedMotion: boolean
-  handoff?: Handoff
+  carrying?: boolean
   lookAt?: THREE.Vector3
-  onHandoffDone: (id: BotId) => void
   onClick: (id: BotId) => void
 }
 
-const handoffSpot = (to: BotId): Vec3 => {
-  const [x, , z] = DESKS[to].pos
-  return [x + 0.9, 0, z + 1.75]
-}
+/** `from` turned toward `to` by the share k, the short way round. */
+const turn = (from: number, to: number, k: number) => from + (((((to - from + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI) * k
 
-export function BotActor({ bot, display, seatIndex, quality, reducedMotion, handoff, lookAt, onHandoffDone, onClick }: BotActorProps) {
+export function BotActor({ bot, display, spot, planner, quality, reducedMotion, carrying = false, lookAt, onClick }: BotActorProps) {
   const group = useRef<THREE.Group>(null)
-  const start = targetFor(bot, display, seatIndex)
-  const pos = useRef(new THREE.Vector3(...start))
+  const pos = useRef(new THREE.Vector3(...spot.pos))
   const path = useRef<Vec3[]>([])
+  const placed = useRef(false) // facing snaps on the first frame, then turns
   const [walking, setWalking] = useState(false)
   const [hover, setHover] = useState(false)
-  const [phase, setPhase] = useState<'none' | 'go' | 'wait' | 'back'>('none')
-  const waitUntil = useRef(0)
+  const [x, , z] = spot.pos
 
   useEffect(() => {
-    if (handoff && phase === 'none') setPhase(reducedMotion ? 'none' : 'go')
-    if (handoff && reducedMotion) onHandoffDone(bot.id)
-  }, [handoff, phase, reducedMotion, onHandoffDone, bot.id])
-
-  const target: Vec3 = phase === 'go' || phase === 'wait' ? handoffSpot(handoff!.to) : targetFor(bot, display, seatIndex)
-  const key = target.join(',')
-
-  useEffect(() => {
-    const goal = key.split(',').map(Number) as Vec3
     if (reducedMotion) {
-      pos.current.set(...goal)
+      pos.current.set(x, 0, z)
       path.current = []
+      setWalking(false)
       return
     }
-    path.current = planPath([pos.current.x, 0, pos.current.z], goal).slice(1)
-    if (path.current.length) setWalking(true)
-  }, [key, reducedMotion])
+    if (Math.hypot(pos.current.x - x, pos.current.z - z) < 1e-3) return
+    path.current = planner.planPath([pos.current.x, 0, pos.current.z], [x, 0, z]).slice(1)
+    setWalking(path.current.length > 0)
+  }, [x, z, planner, reducedMotion])
 
-  useFrame((state, dt) => {
+  useFrame((_, dt) => {
     const g = group.current
     if (!g) return
     const next = path.current[0]
@@ -75,29 +59,20 @@ export function BotActor({ bot, display, seatIndex, quality, reducedMotion, hand
       const step = Math.min(dist, SPEED * Math.min(dt, 0.25))
       if (dist > 1e-4) {
         pos.current.addScaledVector(dir.normalize(), step)
-        g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, Math.atan2(dir.x, dir.z), 0.2)
+        g.rotation.y = turn(g.rotation.y, Math.atan2(dir.x, dir.z), 0.2)
       }
       if (dist - step < 1e-3) path.current.shift()
-      if (!path.current.length) {
-        setWalking(false)
-        if (phase === 'go') {
-          waitUntil.current = state.clock.elapsedTime + HANDOFF_PAUSE_S
-          setPhase('wait')
-        } else if (phase === 'back') {
-          setPhase('none')
-          onHandoffDone(bot.id)
-        }
-      }
+      if (!path.current.length) setWalking(false)
     } else {
-      g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, phase === 'wait' ? Math.PI : 0, 0.12)
-      if (phase === 'wait' && state.clock.elapsedTime > waitUntil.current) setPhase('back')
+      g.rotation.y = reducedMotion || !placed.current ? spot.facing : turn(g.rotation.y, spot.facing, 0.12)
     }
+    placed.current = true
     g.position.copy(pos.current)
     // Bots that haven't walked in yet stay out of sight beyond the door.
-    g.visible = bot.arrived || walking || pos.current.distanceTo(new THREE.Vector3(...OUTSIDE)) > 0.5
+    g.visible = bot.arrived || walking
   })
 
-  const info = useMemo(() => botInfo(bot.id), [bot.id])
+  const info = useMemo(() => botInfo(bot.id, bot), [bot])
   return (
     <group ref={group}>
       <group scale={BOT_SCALE}>
@@ -106,7 +81,8 @@ export function BotActor({ bot, display, seatIndex, quality, reducedMotion, hand
           prop={info.prop}
           quality={quality}
           walking={walking}
-          carrying={phase === 'go' || phase === 'wait'}
+          carrying={carrying}
+          seated={spot.seated && !walking}
           lookAt={lookAt}
           onClick={(e) => {
             e.stopPropagation()
