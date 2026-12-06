@@ -55,6 +55,13 @@ const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
   ...over,
 })
 
+// A bottom Sheet sets `data-[side=bottom]:h-auto`, which beats a bare height class; only the same variant bounds it.
+const expectBottomSheetHeight = (el: HTMLElement, h: string) => {
+  const classes = el.className.split(/\s+/)
+  expect(classes).toContain(`data-[side=bottom]:${h}`)
+  expect(classes).not.toContain(h)
+}
+
 describe('parseMention', () => {
   it('sends to the mentioned bot by id or Mongolian name, else to the team', () => {
     const { bots } = emptySnapshot()
@@ -298,6 +305,7 @@ describe('OfficeUI', () => {
     render(<OfficeUI api={fakeApi({ snapshot: { ...base, bots: [...base.bots, sales] } })} />)
     await userEvent.click(screen.getByRole('button', { name: 'Дууссан · 1' }))
     const tray = await screen.findByRole('dialog', { name: /Дууссан/ })
+    expectBottomSheetHeight(tray, 'h-[min(60vh,560px)]')
     expect(within(tray).getByText('Өнөөдөр')).toBeInTheDocument()
     expect(within(tray).getByText('Борлуулагч')).toBeInTheDocument() // a non-GOAT bot by its name, not its id
     await userEvent.click(within(tray).getByRole('button', { name: /Hook 10 ширхэг/ }))
@@ -312,6 +320,16 @@ describe('OfficeUI', () => {
     await userEvent.type(screen.getByPlaceholderText(/Судлаач-д бичих/), 'үнийг')
     await userEvent.keyboard('{Meta>}b{/Meta}{Meta>}b{/Meta}')
     expect(screen.getByPlaceholderText(/Судлаач-д бичих/)).toHaveValue('үнийг')
+  })
+
+  it("counts today's finished work on the done handle, and lists every day in the tray", async () => {
+    const today = new Date(new Date().toDateString()).getTime()
+    const tasks = [task({ id: 't-1', status: 'done', title: 'Өнөөдрийнх', updatedAt: Date.now() }), task({ id: 't-2', status: 'done', title: 'Өчигдрийнх', updatedAt: today - 3_600_000 })]
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done', tasks }, {}) })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Дууссан · 1' }))
+    const tray = await screen.findByRole('dialog', { name: /Дууссан/ })
+    expect(within(tray).getByText('Өнөөдрийнх')).toBeInTheDocument()
+    expect(within(tray).getByText('Өчигдрийнх')).toBeInTheDocument()
   })
 
   it('shows the onboarding card beside the office until the business card is filled', () => {
@@ -331,7 +349,9 @@ describe('OfficeUI', () => {
       expect(screen.getByText('5 бүтээгдэхүүн шалгаж байна')).toBeInTheDocument()
       await userEvent.click(screen.getByRole('tab', { name: /Хүлээж байна/ }))
       await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
-      expect(within(await screen.findByRole('dialog')).getByRole('region', { name: 'Offer' })).toBeInTheDocument()
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getByRole('region', { name: 'Offer' })).toBeInTheDocument()
+      expectBottomSheetHeight(sheet, 'h-[92dvh]')
     })
   })
 

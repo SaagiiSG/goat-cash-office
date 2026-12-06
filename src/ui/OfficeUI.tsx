@@ -243,7 +243,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
       )}
       {phone && (
         <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
-          <SheetContent side="bottom" showCloseButton={false} className="dark glass flex h-[92dvh] flex-col gap-0 rounded-t-3xl border-b-0 p-0">
+          <SheetContent side="bottom" showCloseButton={false} className="dark glass flex data-[side=bottom]:h-[92dvh] flex-col gap-0 rounded-t-3xl border-b-0 p-0">
             <SheetTitle className="sr-only">{chatBot && botInfo(chatBot, snapshot.bots.find((b) => b.id === chatBot)).nameMn}</SheetTitle>
             {botPanel}
           </SheetContent>
