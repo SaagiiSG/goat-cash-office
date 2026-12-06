@@ -17,6 +17,19 @@ export const MIGRATIONS: string[][] = [
   ],
   // v2: bots that reported before reporting brought them in (4 Dec live run) walk in now.
   [`UPDATE bots SET arrived = 1 WHERE arrived = 0 AND id IN (SELECT DISTINCT bot FROM feed)`],
+  // v3: bots are data (Office 2.0). Names and teams of the 7 GOAT bots are written out here, not imported, so this entry never changes.
+  [
+    'ALTER TABLE bots ADD COLUMN name TEXT',
+    'ALTER TABLE bots ADD COLUMN team TEXT',
+    'ALTER TABLE bots ADD COLUMN role TEXT',
+    'ALTER TABLE bots ADD COLUMN built_in INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE bots ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE tasks ADD COLUMN with_json TEXT',
+    ...(
+      [['lead', 'Удирдагч', 'Стратеги'], ['coach', 'Дасгалжуулагч', 'Стратеги'], ['researcher', 'Судлаач', 'Зах зээл'], ['offer', 'Offer', 'Зах зээл'],
+       ['creative', 'Креатив', 'Зар'], ['media', 'Зар байршуулагч', 'Зар'], ['analyst', 'Шинжээч', 'Зар']] as const
+    ).map(([id, name, team]) => `UPDATE bots SET name = '${name}', team = '${team}', built_in = 1 WHERE id = '${id}'`),
+  ],
 ]
 
 export function migrate(sql: SqlStorage): void {

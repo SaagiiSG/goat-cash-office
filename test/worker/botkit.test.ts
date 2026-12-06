@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOTS } from '@shared/bots'
+import { BUILT_IN as BOTS } from '@shared/bots'
 import { validateReport } from '../../worker/office'
 
 const bots = import.meta.glob('../../bot-kit/bots/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>

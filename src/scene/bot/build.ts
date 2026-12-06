@@ -86,7 +86,7 @@ export interface BotParts {
   dispose(): void
 }
 
-export function buildBot(prop: BotProp, quality: Quality): BotParts {
+export function buildBot(prop: BotProp | undefined, quality: Quality): BotParts {
   textures()
   const M = botMaterials(quality)
   const eyeMat = new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffd25e', emissiveIntensity: 6 })

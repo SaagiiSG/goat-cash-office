@@ -1,4 +1,4 @@
-export type BotId = 'lead' | 'coach' | 'researcher' | 'offer' | 'creative' | 'media' | 'analyst'
+export type BotId = string
 export type Tier = 'T1' | 'T2' | 'T3'
 export type BotStatus = 'working' | 'idle' | 'waiting' | 'error'
 export type ReportKind = 'start' | 'step' | 'waiting' | 'error' | 'done' | 'reply' | 'idle'
@@ -14,6 +14,10 @@ export interface ReportIn {
   replyTo?: string
   result?: string
   question?: { id: string; options?: string[] }
+  name?: string
+  team?: string
+  role?: string
+  with?: BotId[]
   approveInGrok?: boolean
 }
 
@@ -26,6 +30,7 @@ export interface Task {
   startedAt: number
   updatedAt: number
   handoffTo?: BotId
+  with?: BotId[]
   result?: string
   question?: { id: string; text: string; options?: string[]; approveInGrok?: boolean }
 }
@@ -42,6 +47,10 @@ export interface ChatMessage {
 
 export interface BotState {
   id: BotId
+  name: string
+  team: string
+  role?: string
+  builtIn: boolean
   status: BotStatus
   taskId?: string
   lastText?: string
@@ -85,6 +94,7 @@ export interface Snapshot {
 export type LiveEvent =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'bot'; bot: BotState }
+  | { type: 'bot-removed'; id: string }
   | { type: 'task'; task: Task }
   | { type: 'message'; message: ChatMessage }
   | { type: 'feed'; item: FeedItem }

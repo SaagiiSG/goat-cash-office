@@ -1,7 +1,8 @@
 import { env, exports } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { LiveEvent, ReportIn, Snapshot } from '@shared/protocol'
+import { signSession } from '../../worker/auth'
 import { validateReport, type Office } from '../../worker/office'
 import { migrate } from '../../worker/schema'
 import '../../worker/index'
@@ -141,6 +142,13 @@ describe('snapshot caps', () => {
   })
 })
 
+/** Puts the database back in the shape version 2 shipped: no v3 columns, schema_version 2. */
+function toV2Shape(sql: SqlStorage) {
+  for (const col of ['name', 'team', 'role', 'built_in', 'created_at']) sql.exec(`ALTER TABLE bots DROP COLUMN ${col}`)
+  sql.exec('ALTER TABLE tasks DROP COLUMN with_json')
+  sql.exec('UPDATE schema_version SET v = 2')
+}
+
 describe('upgrading an office from version 1', () => {
   it('brings in every bot that already reported before the upgrade', async () => {
     const arrived = await runInDurableObject(stub(), (o: Office) => {
@@ -148,11 +156,146 @@ describe('upgrading an office from version 1', () => {
       sql.exec('UPDATE bots SET arrived = 0 WHERE id IN (?, ?)', 'media', 'coach')
       sql.exec('DELETE FROM feed WHERE bot = ?', 'coach')
       sql.exec("INSERT INTO feed (at, bot, kind, text) VALUES (1, 'media', 'done', 'x')")
+      toV2Shape(sql)
       sql.exec('UPDATE schema_version SET v = 1')
       migrate(sql)
       return Object.fromEntries(sql.exec<{ id: string; arrived: number }>('SELECT id, arrived FROM bots').toArray().map((r) => [r.id, r.arrived]))
     })
     expect(arrived.media).toBe(1)
     expect(arrived.coach).toBe(0)
+  })
+})
+
+const remove = async (id: string, as: 'member' | 'bot' = 'member') =>
+  exports.default.fetch(`https://office.test/api/bots/${id}`, {
+    method: 'DELETE',
+    headers: as === 'member' ? { cookie: `office_session=${await signSession('test-session-secret', Date.now())}` } : { authorization: 'Bearer test-bot-key' },
+  })
+// The office keeps state across tests in this file, so these suites start from the 7 built-ins and nothing else.
+const freshBots = () =>
+  runInDurableObject(stub(), (o: Office) => {
+    const sql = o.ctx.storage.sql
+    for (const t of ['bots', 'tasks', 'feed', 'messages']) sql.exec(`DELETE FROM ${t}`)
+    sql.exec("DELETE FROM kv WHERE key LIKE 'removed:%'")
+    o.seedBuiltIns()
+  })
+const bot = async (id: string) => (await snapshot()).bots.find((b) => b.id === id)
+
+describe('bots join by reporting', () => {
+  beforeEach(freshBots)
+  it('registers an unknown bot with its name and team, arrived and working', async () => {
+    expect((await report({ bot: 'sales', kind: 'start', title: 'Лийд', name: 'Борлуулагч', team: 'Борлуулалт' })).status).toBe(204)
+    expect(await bot('sales')).toMatchObject({ id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, arrived: true, status: 'working' })
+  })
+
+  it('defaults name to the id and team to Бусад, and a later report moves the team', async () => {
+    await report({ bot: 'sales', kind: 'idle' })
+    expect(await bot('sales')).toMatchObject({ name: 'sales', team: 'Бусад' })
+    await report({ bot: 'sales', kind: 'idle', team: 'Борлуулалт', role: 'Лийд олно' })
+    expect(await bot('sales')).toMatchObject({ name: 'sales', team: 'Борлуулалт', role: 'Лийд олно' })
+  })
+
+  it('lists built-ins first in their order, then newcomers by arrival', async () => {
+    await runInDurableObject(stub(), (o: Office) => {
+      o.ingest({ bot: 'zed', kind: 'idle' }, 1000)
+      o.ingest({ bot: 'amy', kind: 'idle' }, 2000)
+    })
+    expect((await snapshot()).bots.map((b) => b.id)).toEqual(['lead', 'coach', 'researcher', 'offer', 'creative', 'media', 'analyst', 'zed', 'amy'])
+  })
+
+  it('refuses a 25th bot with 409 and changes nothing', async () => {
+    for (let i = 0; i < 17; i++) expect((await report({ bot: `b${i}`, kind: 'idle' })).status).toBe(204)
+    const before = await snapshot()
+    expect(before.bots).toHaveLength(24)
+    const res = await report({ bot: 'one-too-many', kind: 'start', title: 'x' })
+    expect(res.status).toBe(409)
+    expect(await snapshot()).toEqual(before)
+    expect((await report({ bot: 'b3', kind: 'idle' })).status).toBe(204)
+  })
+
+  it('keeps only known bots, other than itself, in a task with list', async () => {
+    await report({ bot: 'sales', kind: 'start', task: 't-w', title: 'x', with: ['researcher', 'nobody', 'sales'] })
+    expect((await snapshot()).tasks.find((t) => t.id === 't-w')?.with).toEqual(['researcher'])
+    await report({ bot: 'sales', kind: 'step', task: 't-w', with: ['coach', 'researcher'] })
+    expect((await snapshot()).tasks.find((t) => t.id === 't-w')?.with).toEqual(['coach', 'researcher'])
+    await report({ bot: 'sales', kind: 'done', task: 't-w', result: 'ok' })
+    expect((await snapshot()).tasks.find((t) => t.id === 't-w')?.with).toEqual(['coach', 'researcher'])
+  })
+
+  it.each([
+    ['bot Team', { bot: 'Team', kind: 'idle' }],
+    ['bot customer', { bot: 'customer', kind: 'idle' }],
+    ['with as a string', { bot: 'lead', kind: 'step', with: 'researcher' }],
+    ['with of non-strings', { bot: 'lead', kind: 'step', with: [1] }],
+    ['with of 7 ids', { bot: 'lead', kind: 'step', with: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }],
+    ['empty name', { bot: 'sales', kind: 'idle', name: '' }],
+    ['name of 41 chars', { bot: 'sales', kind: 'idle', name: 'а'.repeat(41) }],
+    ['team of 31 chars', { bot: 'sales', kind: 'idle', team: 'а'.repeat(31) }],
+    ['role of 121 chars', { bot: 'sales', kind: 'idle', role: 'а'.repeat(121) }],
+  ])('rejects %s with 400 and changes nothing', async (_n, body) => {
+    const before = await snapshot()
+    expect((await report(body)).status).toBe(400)
+    expect(await snapshot()).toEqual(before)
+  })
+})
+
+describe('removing a bot', () => {
+  beforeEach(freshBots)
+  it('deletes it, tells the live clients, and keeps its history', async () => {
+    await report({ bot: 'sales', kind: 'done', task: 't-r', title: 'x', result: 'ok' })
+    const ws = (await stub().fetch('https://office/live', { headers: { upgrade: 'websocket' } })).webSocket!
+    ws.accept()
+    const got: LiveEvent[] = []
+    ws.addEventListener('message', (e) => got.push(JSON.parse(e.data as string)))
+    await waitFor(() => got.length > 0)
+    expect((await remove('sales')).status).toBe(204)
+    await waitFor(() => got.some((e) => e.type === 'bot-removed' && e.id === 'sales'))
+    const s = await snapshot()
+    expect(s.bots.map((b) => b.id)).not.toContain('sales')
+    expect(s.tasks.some((t) => t.id === 't-r')).toBe(true)
+    expect(s.feed.some((f) => f.bot === 'sales')).toBe(true)
+    ws.close()
+  })
+
+  it('refuses the Lead, an unknown id and a bot key', async () => {
+    expect((await remove('lead')).status).toBe(400)
+    expect((await remove('ghost')).status).toBe(404)
+    expect((await remove('Team')).status).toBe(400)
+    expect((await remove('coach', 'bot')).status).toBe(401)
+    expect(await bot('coach')).toBeDefined()
+  })
+
+  it('keeps a removed built-in gone across seeding, until it reports again', async () => {
+    expect((await remove('coach')).status).toBe(204)
+    await runInDurableObject(stub(), (o: Office) => o.seedBuiltIns())
+    expect(await bot('coach')).toBeUndefined()
+    await report({ bot: 'coach', kind: 'idle' })
+    expect(await bot('coach')).toMatchObject({ name: 'Дасгалжуулагч', team: 'Стратеги', builtIn: true, arrived: true })
+    await runInDurableObject(stub(), (o: Office) => o.seedBuiltIns())
+    expect(await bot('coach')).toBeDefined()
+  })
+})
+
+describe('upgrading an office from version 2', () => {
+  beforeEach(freshBots)
+  it('backfills built-in names and teams and keeps every other row', async () => {
+    const out = await runInDurableObject(stub(), (o: Office) => {
+      const sql = o.ctx.storage.sql
+      sql.exec("INSERT INTO kv (key, value) VALUES ('hook:researcher', '{\"url\":\"https://x.test\",\"key\":\"k\"}'), ('grok:offer', 'abc')")
+      sql.exec("INSERT INTO tasks (id, bot, title, status, started_at, updated_at) VALUES ('t-old', 'media', 'old', 'active', 1, 1)")
+      toV2Shape(sql)
+      migrate(sql)
+      return {
+        bots: sql.exec('SELECT id, name, team, built_in FROM bots').toArray(),
+        kv: sql.exec('SELECT key FROM kv WHERE key IN (?, ?)', 'hook:researcher', 'grok:offer').toArray().length,
+        tasks: sql.exec('SELECT id FROM tasks').toArray().map((r) => r.id),
+      }
+    })
+    expect(out.bots).toHaveLength(7)
+    expect(out.bots.every((r) => r.built_in === 1 && r.name && r.team)).toBe(true)
+    expect(out.bots.find((r) => r.id === 'lead')).toMatchObject({ name: 'Удирдагч', team: 'Стратеги' })
+    expect(out.bots.find((r) => r.id === 'media')).toMatchObject({ name: 'Зар байршуулагч', team: 'Зар' })
+    expect(out.kv).toBe(2)
+    expect(out.tasks).toEqual(['t-old'])
   })
 })

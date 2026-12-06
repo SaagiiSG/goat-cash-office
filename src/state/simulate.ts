@@ -1,3 +1,4 @@
+import { botInfo } from '@shared/bots'
 import type { BotId, BotState, BotStatus, LiveEvent, ReportKind, Task } from '@shared/protocol'
 
 export interface SimStep {
@@ -59,7 +60,8 @@ export function simulateDay(seed: number): SimStep[] {
     if (beat.handoffTo) task.handoffTo = beat.handoffTo
     if (beat.kind === 'waiting') task.question = { id: `q-${beat.task}`, text: beat.text, ...(beat.options ? { options: beat.options } : {}), ...(beat.approveInGrok ? { approveInGrok: true } : {}) }
     tasks.set(beat.task, task)
-    const bot: BotState = { id: beat.bot, status: STATUS_OF[beat.kind], updatedAt: at, arrived: true, lastText: beat.text }
+    const info = botInfo(beat.bot)
+    const bot: BotState = { id: beat.bot, name: info.nameMn, team: info.team, builtIn: info.builtIn, status: STATUS_OF[beat.kind], updatedAt: at, arrived: true, lastText: beat.text }
     if (beat.kind !== 'done') bot.taskId = beat.task
     steps.push({ atMs: at, event: { type: 'task', task } })
     steps.push({ atMs: at, event: { type: 'bot', bot } })

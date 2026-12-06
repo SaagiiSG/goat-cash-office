@@ -2,7 +2,6 @@ import { Canvas } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BOTS } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { displayStatus } from '@/state/derive'
 import { CameraRig, type Insets } from './CameraRig'
@@ -11,6 +10,7 @@ import { BotActor, type Handoff } from './motion/BotActor'
 import type { Quality } from './bot/materials'
 import { RoomEnv } from './RoomEnv'
 import { Room } from './room/Room'
+import { DESKS } from './layout'
 
 export type TimeOfDay = 'now' | 'day' | 'evening' | 'night'
 type Resolved = Exclude<TimeOfDay, 'now'>
@@ -45,7 +45,7 @@ function useHandoffs(snapshot: Snapshot) {
   const seen = useRef<Set<string> | null>(null)
   const [active, setActive] = useState<Partial<Record<BotId, Handoff>>>({})
   useEffect(() => {
-    const done = snapshot.tasks.filter((t) => t.status === 'done' && t.handoffTo)
+    const done = snapshot.tasks.filter((t) => t.status === 'done' && t.handoffTo && t.handoffTo in DESKS && t.bot in DESKS)
     if (!seen.current) {
       seen.current = new Set(done.map((t) => t.id))
       return
@@ -65,7 +65,7 @@ export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, loc
   const now = Date.now()
   const { active, finish } = useHandoffs(snapshot)
   const seats = useMemo(() => {
-    const waiting = BOTS.map((b) => snapshot.bots.find((x) => x.id === b.id)!).filter((b) => b && displayStatus(b, now) === 'waiting')
+    const waiting = snapshot.bots.filter((b) => b.id in DESKS && displayStatus(b, now) === 'waiting')
     return Object.fromEntries(waiting.map((b, i) => [b.id, i])) as Partial<Record<BotId, number>>
   }, [snapshot.bots, now])
   return (
@@ -77,7 +77,8 @@ export function OfficeScene({ snapshot, timeOfDay, quality, focus, filmMode, loc
         <orthographicCamera attach="shadow-camera" args={[-16, 16, 12, -12, 1, 60]} />
       </directionalLight>
       <Room card={snapshot.card} tier={snapshot.tier} night={time === 'night'} />
-      {snapshot.bots.map((b) => (
+      {/* Only the 7 desks of the fixed layout exist until the layout engine (Task 3) seats every bot. */}
+      {snapshot.bots.filter((b) => b.id in DESKS).map((b) => (
         <BotActor
           key={b.id}
           bot={b}

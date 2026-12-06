@@ -28,7 +28,7 @@ function bars(M: BotMaterials, w: number, h: number): THREE.Group {
 }
 
 /** Each bot holds its job, in the same art style as the bot. Built at the right hand's origin, facing +z. */
-export function buildProp(prop: BotProp, M: BotMaterials): THREE.Group {
+export function buildProp(prop: BotProp | undefined, M: BotMaterials): THREE.Group {
   const g = new THREE.Group()
   switch (prop) {
     case 'compass': {

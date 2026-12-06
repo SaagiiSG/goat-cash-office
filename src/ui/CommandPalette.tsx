@@ -1,5 +1,5 @@
 import { Film, Play } from 'lucide-react'
-import { BOTS, botInfo } from '@shared/bots'
+import { BUILT_IN, botInfo } from '@shared/bots'
 import type { BotId, Snapshot, Task } from '@shared/protocol'
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@/components/ui/command'
 import { mn } from '@/i18n/mn'
@@ -28,7 +28,7 @@ export function CommandPalette(p: CommandPaletteProps) {
       <CommandList>
         <CommandEmpty>{mn.search.empty}</CommandEmpty>
         <CommandGroup heading={mn.search.bots}>
-          {BOTS.map((b, i) => (
+          {BUILT_IN.map((b, i) => (
             <CommandItem key={b.id} value={`${b.nameMn} ${b.nameEn} ${b.roleMn}`} onSelect={run(() => p.onBot(b.id))}>
               <BotAvatar id={b.id} size="sm" />
               <span>{b.nameMn}</span>

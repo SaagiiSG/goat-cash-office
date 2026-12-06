@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { BOTS } from '@shared/bots'
+import { BUILT_IN as BOTS } from '@shared/bots'
 import { BENCH_SEATS, CUBICLES, CUSTOMER_LOOP, DESKS, DOOR, insideRect } from '@/scene/layout'
 
+const CUBICLE_OF: Record<string, keyof typeof CUBICLES> = { Стратеги: 'strategy', 'Зах зээл': 'market', Зар: 'ads' }
 const cubicleRects = Object.values(CUBICLES)
 
 describe('office layout', () => {
@@ -9,7 +10,7 @@ describe('office layout', () => {
     for (const b of BOTS) {
       const desk = DESKS[b.id]
       expect(desk, b.id).toBeDefined()
-      expect(insideRect(desk.pos, CUBICLES[b.cubicle]), b.id).toBe(true)
+      expect(insideRect(desk.pos, CUBICLES[CUBICLE_OF[b.team]]), b.id).toBe(true)
     }
   })
 

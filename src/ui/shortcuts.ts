@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BOTS } from '@shared/bots'
+import { BUILT_IN } from '@shared/bots'
 import type { BotId } from '@shared/protocol'
 
 export interface ShortcutHandlers {
@@ -22,7 +22,7 @@ export function useShortcuts(h: ShortcutHandlers) {
         h.togglePanels()
       } else if (mod && /^[1-7]$/.test(e.key)) {
         e.preventDefault()
-        h.bot(BOTS[Number(e.key) - 1].id)
+        h.bot(BUILT_IN[Number(e.key) - 1].id)
       } else if (e.key === 'Escape') h.escape()
     }
     window.addEventListener('keydown', onKey)

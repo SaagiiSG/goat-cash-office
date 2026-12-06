@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowUp, ExternalLink, Info } from 'lucide-react'
 import { useState } from 'react'
-import { BOTS, botInfo } from '@shared/bots'
+import { BUILT_IN, botInfo } from '@shared/bots'
 import type { BotId, Snapshot, Task } from '@shared/protocol'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -119,7 +119,7 @@ export function NowPanel({ snapshot, now, onAnswer, onOpenBot, showTeam = true }
   return (
     <section aria-label={mn.now.title} className="flex min-h-0 flex-1 flex-col">
       {showTeam && <div className="flex items-center gap-2 px-4 pt-4 pb-3" role="list" aria-label={mn.now.team}>
-        {BOTS.map((b) => {
+        {BUILT_IN.map((b) => {
           const state = snapshot.bots.find((x) => x.id === b.id)
           if (!state?.arrived) return null
           const d = displayStatus(state, now)

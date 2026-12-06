@@ -2,7 +2,7 @@ import { Html, OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
-import { BOTS } from '@shared/bots'
+import { BUILT_IN } from '@shared/bots'
 import { HelmetBot, type DisplayStatus } from '@/scene/bot/HelmetBot'
 import { RoomEnv } from '@/scene/RoomEnv'
 
@@ -20,7 +20,7 @@ export function BotGallery() {
         </directionalLight>
         <directionalLight position={[-2.5, 2.5, -3]} intensity={1.8} color="#fff0d6" />
         <hemisphereLight args={['#fff3e0', '#6b4a2e', 0.5]} />
-        {BOTS.map((b, i) => (
+        {BUILT_IN.map((b, i) => (
           <group key={b.id} position={[(i - 3) * 1.35, 0, 0]}>
             <HelmetBot status={STATUS[i]} prop={b.prop} quality={quality} walking={b.id === 'researcher'} carrying={b.id === 'researcher'} />
             <Html position={[0, -0.25, 0]} center style={{ font: '600 12px system-ui', color: '#2b2118', whiteSpace: 'nowrap' }}>

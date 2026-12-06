@@ -25,6 +25,15 @@ const grokCalls = () => {
 
 afterEach(() => vi.restoreAllMocks())
 
+describe('chat to a bot that joined by reporting', () => {
+  it('accepts it, and still refuses ids nobody reported', async () => {
+    grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
+    await call('/report', 'POST', { bot: 'sales', kind: 'idle' }, 'bot')
+    expect((await call('/chat', 'POST', { bot: 'sales', text: 'Сайн уу' })).status).toBe(200)
+    expect((await call('/chat', 'POST', { bot: 'ghost', text: 'Сайн уу' })).status).toBe(400)
+  })
+})
+
 describe('chat to the Lead webhook', () => {
   it('sends exactly one POST with the bearer key and the message', async () => {
     const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))

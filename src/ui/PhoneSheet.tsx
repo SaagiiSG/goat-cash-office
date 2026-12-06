@@ -1,4 +1,4 @@
-import { BOTS } from '@shared/bots'
+import { BUILT_IN } from '@shared/bots'
 import type { BotId, Snapshot, Task } from '@shared/protocol'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -50,7 +50,7 @@ export function PhoneSheet({ snapshot, now, heightPx, onAnswer, onOpenBot, onOpe
           <TabsContent value="team" className="min-h-0 flex-1">
             <ScrollArea className="h-full">
               <ul className="space-y-0.5 p-3">
-                {BOTS.map((b) => {
+                {BUILT_IN.map((b) => {
                   const s = snapshot.bots.find((x) => x.id === b.id)
                   if (!s?.arrived) return null
                   const d = displayStatus(s, now)

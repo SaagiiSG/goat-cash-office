@@ -1,4 +1,4 @@
-import { BOTS } from '@shared/bots'
+import { BUILT_IN } from '@shared/bots'
 import type { LiveEvent, Snapshot } from '@shared/protocol'
 import { OFFICE_VERSION } from '@shared/version'
 
@@ -7,7 +7,7 @@ export const FEED_LIMIT = 200
 export function emptySnapshot(): Snapshot {
   return {
     version: OFFICE_VERSION,
-    bots: BOTS.map((b) => ({ id: b.id, status: 'idle', updatedAt: 0, arrived: b.id === 'lead' })),
+    bots: BUILT_IN.map((b) => ({ id: b.id, name: b.nameMn, team: b.team, builtIn: true, status: 'idle', updatedAt: 0, arrived: b.id === 'lead' })),
     tasks: [],
     messages: [],
     feed: [],
@@ -31,6 +31,8 @@ export function applyEvent(s: Snapshot, e: LiveEvent): Snapshot {
       return e.snapshot
     case 'bot':
       return { ...s, bots: upsert(s.bots, e.bot) }
+    case 'bot-removed':
+      return { ...s, bots: s.bots.filter((b) => b.id !== e.id) }
     case 'task':
       return { ...s, tasks: upsert(s.tasks, e.task).sort((a, b) => b.updatedAt - a.updatedAt) }
     case 'message':

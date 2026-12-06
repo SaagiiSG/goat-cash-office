@@ -11,7 +11,7 @@ export type DisplayStatus = BotStatus | 'stale'
 
 export interface HelmetBotProps {
   status: DisplayStatus
-  prop: BotProp
+  prop?: BotProp
   quality?: Quality
   lookAt?: THREE.Vector3
   walking?: boolean

@@ -4,7 +4,7 @@ import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { counts, displayStatus } from '@/state/derive'
 import { simulateDay } from '@/state/simulate'
 
-const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', status: 'idle', updatedAt: 0, arrived: true, ...over })
+const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', name: 'Удирдагч', team: 'Стратеги', builtIn: true, status: 'idle', updatedAt: 0, arrived: true, ...over })
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'researcher', title: 'x', status: 'active', startedAt: 0, updatedAt: 0, ...over })
 
 describe('applyEvent', () => {
@@ -22,6 +22,12 @@ describe('applyEvent', () => {
     expect(s.feed).toHaveLength(200)
     expect(s.feed[0].id).toBe(51)
     expect(s.feed.at(-1)?.id).toBe(250)
+  })
+
+  it('drops a bot on bot-removed', () => {
+    const s = applyEvent(emptySnapshot(), { type: 'bot-removed', id: 'coach' })
+    expect(s.bots.map((b) => b.id)).not.toContain('coach')
+    expect(s.bots).toHaveLength(6)
   })
 
   it('replaces everything on a snapshot event', () => {

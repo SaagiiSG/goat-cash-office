@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
-import { BOTS, isBotId } from '@shared/bots'
-import { arrivedBots } from '@shared/onboarding'
+import { BUILT_IN, DEFAULT_TEAM, MAX_BOTS, isBuiltIn, isValidBotId } from '@shared/bots'
+import { ONBOARDING_STEPS, arrivedBots } from '@shared/onboarding'
 import type { BotId, BotState, Card, ChatMessage, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
 import { tierFromRevenue } from '@shared/tier'
 import { OFFICE_VERSION } from '@shared/version'
@@ -14,7 +14,7 @@ const LOGIN_MAX_FAILS = 5
 const KEEP_MS = 90 * 24 * 60 * 60 * 1000
 const PRUNE_EVERY_MS = 60 * 60 * 1000
 const KINDS = new Set<ReportKind>(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle'])
-const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6, fact: 500 }
+const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6, fact: 500, name: 40, team: 30, role: 120, with: 6 }
 const TEXT_FACTS = ['sell', 'channel', 'country', 'problem', 'goal', 'customer'] as const
 const NUMBER_FACTS = ['revenueUsd', 'adSpendUsd'] as const
 
@@ -46,7 +46,7 @@ const str = (v: unknown, max: number): v is string => typeof v === 'string' && v
 export function validateReport(body: unknown): Validated {
   if (!body || typeof body !== 'object') return { ok: false, error: 'body must be a JSON object' }
   const b = body as Record<string, unknown>
-  if (!isBotId(b.bot)) return { ok: false, error: 'unknown bot' }
+  if (!isValidBotId(b.bot)) return { ok: false, error: 'unknown bot' }
   if (typeof b.kind !== 'string' || !KINDS.has(b.kind as ReportKind)) return { ok: false, error: 'unknown kind' }
   const r: ReportIn = { bot: b.bot, kind: b.kind as ReportKind }
   for (const [k, max] of [['task', LIMITS.id], ['title', LIMITS.title], ['text', LIMITS.text], ['step', LIMITS.step], ['replyTo', LIMITS.id], ['result', LIMITS.result]] as const) {
@@ -55,8 +55,18 @@ export function validateReport(body: unknown): Validated {
     r[k] = b[k] as string
   }
   if (b.handoffTo !== undefined) {
-    if (!isBotId(b.handoffTo)) return { ok: false, error: 'handoffTo must be a bot id' }
+    if (!isValidBotId(b.handoffTo)) return { ok: false, error: 'handoffTo must be a bot id' }
     r.handoffTo = b.handoffTo
+  }
+  for (const [k, max, min] of [['name', LIMITS.name, 1], ['team', LIMITS.team, 1], ['role', LIMITS.role, 0]] as const) {
+    if (b[k] === undefined) continue
+    const v = typeof b[k] === 'string' ? (b[k] as string).trim() : ''
+    if (typeof b[k] !== 'string' || v.length < min || v.length > max) return { ok: false, error: `${k} must be a string of ${min === 0 ? 'up to' : `1 to`} ${max} characters` }
+    r[k] = v
+  }
+  if (b.with !== undefined) {
+    if (!Array.isArray(b.with) || b.with.length > LIMITS.with || !b.with.every((x) => str(x, LIMITS.id))) return { ok: false, error: `with must be up to ${LIMITS.with} bot ids` }
+    r.with = b.with as string[]
   }
   if (b.question !== undefined) {
     const q = b.question as Record<string, unknown> | null
@@ -84,12 +94,25 @@ function toTask(r: Row): Task {
   if (opt(r.step)) t.step = r.step as string
   if (opt(r.handoff_to)) t.handoffTo = r.handoff_to as Task['handoffTo']
   if (opt(r.result) !== undefined) t.result = r.result as string
+  if (opt(r.with_json)) {
+    const w = JSON.parse(r.with_json as string) as string[]
+    if (w.length) t.with = w
+  }
   if (opt(r.question_json)) t.question = JSON.parse(r.question_json as string)
   return t
 }
 
+/** Built-ins sort first, in their own order; the stable sort keeps newcomers in created_at, id order. */
+const builtInRank = (id: string) => {
+  const i = BUILT_IN.findIndex((b) => b.id === id)
+  return i === -1 ? BUILT_IN.length : i
+}
+
 function toBot(r: Row): BotState {
-  const b: BotState = { id: r.id as BotState['id'], status: r.status as BotState['status'], updatedAt: r.updated_at as number, arrived: r.arrived === 1 }
+  const b: BotState = {
+    id: r.id as BotState['id'], name: (opt<string>(r.name) ?? r.id) as string, team: opt<string>(r.team) ?? DEFAULT_TEAM, builtIn: r.built_in === 1, status: r.status as BotState['status'], updatedAt: r.updated_at as number, arrived: r.arrived === 1,
+  }
+  if (opt(r.role)) b.role = r.role as string
   if (opt(r.task_id)) b.taskId = r.task_id as string
   if (opt(r.last_text)) b.lastText = r.last_text as string
   return b
@@ -116,9 +139,25 @@ export class Office extends DurableObject<Env> {
     this.sql = ctx.storage.sql
     ctx.blockConcurrencyWhile(async () => {
       migrate(this.sql)
-      const now = Date.now()
-      for (const b of BOTS) this.sql.exec('INSERT OR IGNORE INTO bots (id, status, updated_at, arrived) VALUES (?, ?, ?, ?)', b.id, 'idle', now, b.id === 'lead' ? 1 : 0)
+      this.seedBuiltIns()
     })
+  }
+
+  /** Add any built-in bot that is missing, except ones the member removed (their tombstone stays until they report again). */
+  seedBuiltIns(): void {
+    const now = Date.now()
+    for (const b of BUILT_IN) {
+      if (this.kv(`removed:${b.id}`)) continue
+      this.sql.exec('INSERT OR IGNORE INTO bots (id, status, updated_at, arrived, name, team, built_in) VALUES (?, ?, ?, ?, ?, ?, 1)', b.id, 'idle', now, b.id === 'lead' ? 1 : 0, b.nameMn, b.team)
+    }
+  }
+
+  private botIds(): string[] {
+    return this.sql.exec<{ id: string }>('SELECT id FROM bots').toArray().map((r) => r.id)
+  }
+
+  private hasBot(id: string): boolean {
+    return this.sql.exec('SELECT 1 FROM bots WHERE id = ?', id).toArray().length > 0
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -131,9 +170,10 @@ export class Office extends DurableObject<Env> {
     if (path === '/chat' && req.method === 'POST') return this.chat(req)
     if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)
     if (path === '/onboarding/start' && req.method === 'POST') return this.startOnboarding(req)
-    if (path === '/hooks' && req.method === 'GET') return Response.json({ wired: BOTS.filter((b) => this.hook(b.id)).map((b) => b.id) })
+    if (path === '/hooks' && req.method === 'GET') return Response.json({ wired: this.botIds().filter((id) => this.hook(id)) })
     if (path === '/hooks' && req.method === 'PUT') return this.putHook(req)
     if (path === '/grok-links' && req.method === 'PUT') return this.putGrokLink(req)
+    if (path.startsWith('/bots/') && req.method === 'DELETE') return this.removeBot(path.slice('/bots/'.length))
     return new Response(null, { status: 404 })
   }
 
@@ -157,7 +197,7 @@ export class Office extends DurableObject<Env> {
     const card = this.card()
     return {
       version: OFFICE_VERSION,
-      bots: this.sql.exec('SELECT * FROM bots').toArray().map((r) => this.withGrok(toBot(r))).sort((a, b) => BOTS.findIndex((x) => x.id === a.id) - BOTS.findIndex((x) => x.id === b.id)),
+      bots: this.sql.exec('SELECT * FROM bots ORDER BY created_at, id').toArray().map((r) => this.withGrok(toBot(r))).sort((a, b) => builtInRank(a.id) - builtInRank(b.id)),
       tasks: [
         ...this.sql.exec("SELECT * FROM tasks WHERE status != 'done' ORDER BY updated_at DESC").toArray(),
         ...this.sql.exec("SELECT * FROM tasks WHERE status = 'done' ORDER BY updated_at DESC LIMIT 100").toArray(),
@@ -191,6 +231,14 @@ export class Office extends DurableObject<Env> {
     const events: LiveEvent[] = []
     let text = r.text ?? r.title ?? ''
 
+    if (!this.hasBot(r.bot)) {
+      const base = BUILT_IN.find((b) => b.id === r.bot)
+      this.sql.exec('INSERT INTO bots (id, status, updated_at, arrived, name, team, built_in, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)', r.bot, 'idle', now, base?.nameMn ?? null, base?.team ?? null, base ? 1 : 0, now)
+      this.sql.exec('DELETE FROM kv WHERE key = ?', `removed:${r.bot}`)
+    }
+    if (r.name !== undefined || r.team !== undefined || r.role !== undefined)
+      this.sql.exec('UPDATE bots SET name = COALESCE(?, name), team = COALESCE(?, team), role = COALESCE(?, role) WHERE id = ?', r.name ?? null, r.team ?? null, r.role ?? null, r.bot)
+
     if (r.kind === 'reply') {
       const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: r.bot, from: r.bot, text, at: now, state: 'sent' }
       if (r.replyTo) msg.replyTo = r.replyTo
@@ -212,13 +260,14 @@ export class Office extends DurableObject<Env> {
         r.kind === 'waiting'
           ? JSON.stringify({ id: r.question?.id ?? `q-${crypto.randomUUID()}`, text, ...(r.question?.options ? { options: r.question.options } : {}), ...(r.approveInGrok ? { approveInGrok: true } : {}) })
           : null
+      const withJson = r.with !== undefined && ['start', 'step', 'waiting'].includes(r.kind) ? JSON.stringify(r.with.filter((x) => x !== r.bot && this.hasBot(x))) : null
       const title = prev?.title ?? (r.title || r.text || 'Ажил')
       if (!text) text = title // a bare done/step still reads as its task in the feed and hover card
       this.sql.exec(
-        `INSERT INTO tasks (id, bot, title, status, step, started_at, updated_at, handoff_to, result, question_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tasks (id, bot, title, status, step, started_at, updated_at, handoff_to, result, question_json, with_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET status = excluded.status, step = COALESCE(excluded.step, tasks.step), updated_at = excluded.updated_at,
-           handoff_to = COALESCE(excluded.handoff_to, tasks.handoff_to), result = COALESCE(excluded.result, tasks.result), question_json = excluded.question_json`,
-        id, r.bot, title, status, r.step ?? null, prev?.startedAt ?? now, now, r.handoffTo ?? null, r.result ?? null, question,
+           handoff_to = COALESCE(excluded.handoff_to, tasks.handoff_to), result = COALESCE(excluded.result, tasks.result), question_json = excluded.question_json, with_json = COALESCE(excluded.with_json, tasks.with_json)`,
+        id, r.bot, title, status, r.step ?? null, prev?.startedAt ?? now, now, r.handoffTo ?? null, r.result ?? null, question, withJson,
       )
       events.push({ type: 'task', task: this.task(id)! })
       const botStatus = r.kind === 'done' ? 'idle' : r.kind === 'waiting' ? 'waiting' : r.kind === 'error' ? 'error' : 'working'
@@ -265,6 +314,8 @@ export class Office extends DurableObject<Env> {
     }
     const v = validateReport(body)
     if (!v.ok) return Response.json({ error: v.error }, { status: 400 })
+    if (v.report.handoffTo && !this.hasBot(v.report.handoffTo)) return Response.json({ error: 'handoffTo must be a bot in the office' }, { status: 400 })
+    if (!this.hasBot(v.report.bot) && this.botIds().length >= MAX_BOTS) return Response.json({ error: `the office is full: at most ${MAX_BOTS} bots` }, { status: 409 })
     for (const e of this.ingest(v.report)) this.broadcast(e)
     return new Response(null, { status: 204 })
   }
@@ -310,7 +361,7 @@ export class Office extends DurableObject<Env> {
     const tier = tierFromRevenue(card.revenueUsd)
     this.broadcast({ type: 'card', card, tier })
     for (const bot of this.syncArrivals()) this.broadcast({ type: 'bot', bot })
-    if (this.kv('onboarding') !== 'done' && arrivedBots(card).length === BOTS.length) {
+    if (this.kv('onboarding') !== 'done' && arrivedBots(card).length === ONBOARDING_STEPS.length + 1) {
       this.setKv('onboarding', 'done')
       this.broadcast({ type: 'onboarding', state: 'done' })
     }
@@ -321,9 +372,8 @@ export class Office extends DurableObject<Env> {
     const arrived = new Set(arrivedBots(this.card()))
     const changed: BotState[] = []
     // Arrival only goes one way: a bot already inside (from the card or from reporting) never walks back out.
-    for (const b of BOTS) {
-      if (!arrived.has(b.id)) continue
-      if (this.sql.exec('UPDATE bots SET arrived = 1 WHERE id = ? AND arrived = 0 RETURNING id', b.id).toArray().length) changed.push(this.bot(b.id))
+    for (const id of arrived) {
+      if (this.sql.exec('UPDATE bots SET arrived = 1 WHERE id = ? AND arrived = 0 RETURNING id', id).toArray().length) changed.push(this.bot(id))
     }
     return changed
   }
@@ -341,7 +391,7 @@ export class Office extends DurableObject<Env> {
 
   private async chat(req: Request): Promise<Response> {
     const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
-    if (!b || !(isBotId(b.bot) || b.bot === 'team')) return Response.json({ error: 'bot must be a bot id or team' }, { status: 400 })
+    if (!b || !(b.bot === 'team' || (isValidBotId(b.bot) && this.hasBot(b.bot)))) return Response.json({ error: 'bot must be a bot id or team' }, { status: 400 })
     if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > LIMITS.text) return Response.json({ error: `text must be 1 to ${LIMITS.text} characters` }, { status: 400 })
     if (b.replyTo !== undefined && !str(b.replyTo, LIMITS.id)) return Response.json({ error: 'replyTo must be a short string' }, { status: 400 })
     const msg: ChatMessage = { id: `m-${crypto.randomUUID()}`, bot: b.bot as ChatMessage['bot'], from: 'member', text: b.text.trim(), at: Date.now(), state: 'sent' }
@@ -368,23 +418,31 @@ export class Office extends DurableObject<Env> {
 
   private async putHook(req: Request): Promise<Response> {
     const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
-    if (!b || !isBotId(b.bot)) return Response.json({ error: 'bot must be a bot id' }, { status: 400 })
+    if (!b || !isValidBotId(b.bot) || !this.hasBot(b.bot)) return Response.json({ error: 'bot must be a bot id' }, { status: 400 })
     if (typeof b.url !== 'string' || !b.url.startsWith('https://') || b.url.length > 500) return Response.json({ error: 'url must be an https URL' }, { status: 400 })
     if (!str(b.key, 300) || !b.key) return Response.json({ error: 'key must be 1 to 300 characters' }, { status: 400 })
     this.setKv(`hook:${b.bot}`, JSON.stringify({ url: b.url, key: b.key } satisfies Hook))
-    return Response.json({ wired: BOTS.filter((x) => this.hook(x.id)).map((x) => x.id) })
+    return Response.json({ wired: this.botIds().filter((id) => this.hook(id)) })
   }
 
   // ---------- each bot's Grok id, for the "approve in Grok" link ----------
 
   private async putGrokLink(req: Request): Promise<Response> {
     const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
-    if (!b || !isBotId(b.bot)) return Response.json({ error: 'bot must be a bot id' }, { status: 400 })
+    if (!b || !isValidBotId(b.bot) || !this.hasBot(b.bot)) return Response.json({ error: 'bot must be a bot id' }, { status: 400 })
     const id = grokIdFrom(b.link)
     if (!id) return Response.json({ error: "link must be the bot's Grok link (Share, then Copy link) or its id" }, { status: 400 })
     this.setKv(`grok:${b.bot}`, id)
     this.broadcast({ type: 'bot', bot: this.bot(b.bot) })
-    return Response.json({ linked: BOTS.filter((x) => this.kv(`grok:${x.id}`)).map((x) => x.id) })
+    return Response.json({ linked: this.botIds().filter((id) => this.kv(`grok:${id}`)) })
+  }
+
+  private removeBot(id: string): Response {
+    if (id === 'lead' || !isValidBotId(id)) return Response.json({ error: 'that bot cannot be removed' }, { status: 400 })
+    if (!this.sql.exec('DELETE FROM bots WHERE id = ? RETURNING id', id).toArray().length) return new Response(null, { status: 404 })
+    if (isBuiltIn(id)) this.setKv(`removed:${id}`, '1')
+    this.broadcast({ type: 'bot-removed', id })
+    return new Response(null, { status: 204 })
   }
 
   private async deliver(msg: ChatMessage, officeUrl: string): Promise<ChatMessage> {

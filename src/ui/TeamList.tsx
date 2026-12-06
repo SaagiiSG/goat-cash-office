@@ -1,4 +1,4 @@
-import { BOTS } from '@shared/bots'
+import { BUILT_IN } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
@@ -11,7 +11,7 @@ export function TeamList({ snapshot, now, active, onOpen }: { snapshot: Snapshot
     <section aria-label={mn.team.title} className="shrink-0 border-b border-border pb-2">
       <h2 className="px-4 pt-4 pb-1 text-sm font-semibold">{mn.team.title}</h2>
       <ul className="px-2">
-        {BOTS.map((b) => {
+        {BUILT_IN.map((b) => {
           const state = snapshot.bots.find((x) => x.id === b.id)
           const d = state ? displayStatus(state, now) : 'idle'
           const line = !state?.arrived ? mn.team.notArrived : state.lastText || b.roleMn
