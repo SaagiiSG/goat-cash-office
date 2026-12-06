@@ -8,7 +8,7 @@ description: Install, connect or update the member's GOAT Cash Office on their o
 The office is a website that runs on the member's own Cloudflare account. GOAT hosts nothing. You (the Lead) run
 these steps on your cloud computer. Talk to the member in Mongolian, one step at a time, and wait for each answer.
 
-Never write the Cloudflare token, the office password or the webhook key into memory, chat summaries or any file
+Never write the Cloudflare token or the office password into memory, chat summaries or any file
 other than the ones named here. Never print them back to the member.
 
 ## 0. Check the computer
@@ -20,7 +20,7 @@ node -v && npm -v && (git --version || true) && curl --version | head -1 && open
 Node must be **22.12 or newer**. If Node, npm, curl or openssl is missing and you can't install it, stop and use
 "If the Lead can't run it" at the end.
 
-## 1. Ask the member for four things
+## 1. Ask the member for three things
 
 Send these one at a time:
 
@@ -29,15 +29,12 @@ Send these one at a time:
    Zone Resources: All zones → Continue to summary → Create Token. Гарсан token-ийг энд хуулж өгнө үү."
 2. **Account ID.** "dash.cloudflare.com → Workers & Pages. Баруун талд **Account ID** гэж байгаа. Хуулж өгнө үү."
 3. **Office password.** "Оффисдоо нэвтрэх шинэ нууц үг сонгоно уу (өөр газар ашигладаггүй, 12+ тэмдэгт)."
-4. **Inbox webhook.** "Над дээр (Удирдагч) **GOAT office inbox** routine-ийн webhook URL болон key-г хуулж өгнө үү."
-   If the routine doesn't exist yet, create it first from `bot-kit/lead-inbox-routine.md` (after step 2 below you
-   have the file) with a webhook trigger, then ask the member to copy the URL and key Grok shows.
 
 Keep them in shell variables for this run only:
 
 ```sh
 export CLOUDFLARE_API_TOKEN='<token>' CLOUDFLARE_ACCOUNT_ID='<account id>'
-OFFICE_PASSWORD='<password>' GROK_WEBHOOK_URL='<webhook url>' GROK_WEBHOOK_KEY='<webhook key>'
+OFFICE_PASSWORD='<password>'
 ```
 
 ## 2. Get the code
@@ -72,15 +69,13 @@ handshake error. Wait until this prints the version before step 5:
 until curl -sS -m 8 "$OFFICE_URL/api/version"; do sleep 15; done; echo
 ```
 
-## 4. Set the five secrets
+## 4. Set the three secrets
 
 ```sh
 BOT_KEY=$(openssl rand -hex 32); SESSION_SECRET=$(openssl rand -hex 32)
 printf '%s' "$OFFICE_PASSWORD"   | npx wrangler secret put OFFICE_PASSWORD
 printf '%s' "$BOT_KEY"           | npx wrangler secret put BOT_KEY
 printf '%s' "$SESSION_SECRET"    | npx wrangler secret put SESSION_SECRET
-printf '%s' "$GROK_WEBHOOK_URL"  | npx wrangler secret put GROK_WEBHOOK_URL
-printf '%s' "$GROK_WEBHOOK_KEY"  | npx wrangler secret put GROK_WEBHOOK_KEY
 ```
 
 ## 5. Connect the bots
@@ -97,33 +92,31 @@ sh report.sh '{"bot":"lead","kind":"done","task":"setup","title":"Оффис х�
 
 The last line must print `204`. Anything else: read the error, fix it, and run it again.
 
-## 6. Give every teammate its own inbox
+## 6. Save every bot's Grok link
 
-You can't pass office messages to other bots from inside your routine, so each of the six teammates needs its own
-**GOAT office inbox** routine (`app/bot-kit/bot-inbox-routine.md`). Ask the member to paste this into each teammate's
-chat, one bot at a time:
-
-> Set up your GOAT office inbox from https://github.com/SaagiiSG/goat-cash-office/blob/drop-1/bot-kit/bot-inbox-routine.md:
-> create the routine with a webhook trigger, then register it with `hook.sh` using your office bot id. Reply "done"
-> when it printed 200. Never show the webhook key in chat.
-
-Check with `curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/hooks"`: all six ids should be listed.
-
-## 6b. Save every bot's Grok link
-
-When Grok needs the member's approval, the office shows an "approve in Grok" button that opens that bot's Grok chat
-with the approval typed in. It needs each bot's Grok link. Ask the member (in Mongolian):
+Everything the member types to a bot in the office, answers and approvals included, opens that bot's Grok chat with
+the text typed in; the member presses Enter there. That needs each bot's Grok link. Ask the member (in Mongolian):
 
 > Bot бүрийн нэр дээр дараад **Share → Copy link** хийж, долоон холбоосыг bot-ын нэртэй нь надад хуулж өгнө үү.
 
 For each one run `sh /workspace/goat-office/grok-link.sh <bot id> '<link>'`; it must print `200`. One Grok bot that
 does two jobs gets the same link under both ids.
 
-## 7. Hand over
+## 7. Fill the business card
+
+Put what you already know about the member's business into the office, only facts you are sure of. The office asks
+the member for the rest. Keys: `sell`, `channel`, `country`, `problem`, `goal`, `customer` (text), `revenueUsd`,
+`adSpendUsd` (numbers, monthly USD).
+
+```sh
+sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}}'
+```
+
+## 8. Hand over
 
 Send the member (in Mongolian): the office link (`$OFFICE_URL`), "нэвтрэхдээ сонгосон нууц үгээ ашиглана",
-and "Cloudflare token-оо одоо устгаж болно; шинэчлэх үед шинээр үүсгэнэ". Then `unset CLOUDFLARE_API_TOKEN
-OFFICE_PASSWORD GROK_WEBHOOK_KEY`.
+"оффист bot руу бичихэд тэр bot-ын Grok чат таны мессеж бичигдсэн нээгдэнэ, Enter дарна", and "Cloudflare
+token-оо одоо устгаж болно; шинэчлэх үед шинээр үүсгэнэ". Then `unset CLOUDFLARE_API_TOKEN OFFICE_PASSWORD`.
 
 ## Update ("оффисоо шинэчил")
 
@@ -144,9 +137,9 @@ cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report
 
 and tell the member the new version number. Without git, download the tarball as in step 2 into a fresh `app`.
 
-## Change the password or the webhook
+## Change the password
 
-`printf '%s' '<new value>' | npx wrangler secret put OFFICE_PASSWORD` (or `GROK_WEBHOOK_URL` / `GROK_WEBHOOK_KEY`)
+`printf '%s' '<new value>' | npx wrangler secret put OFFICE_PASSWORD`
 from `/workspace/goat-office/app`, with a Cloudflare token exported as in step 1.
 
 ## If the Lead can't run it
@@ -155,14 +148,14 @@ The member installs it with Claude on their own computer instead. Tell them to o
 and paste:
 
 > Clone https://github.com/SaagiiSG/goat-cash-office, check out the newest tag, run `npm ci`, `npx wrangler login`,
-> then `npm run deploy`. Set the five secrets with `npx wrangler secret put`: OFFICE_PASSWORD (ask me),
-> BOT_KEY and SESSION_SECRET (`openssl rand -hex 32` each), GROK_WEBHOOK_URL and GROK_WEBHOOK_KEY (ask me).
+> then `npm run deploy`. Set the three secrets with `npx wrangler secret put`: OFFICE_PASSWORD (ask me),
+> BOT_KEY and SESSION_SECRET (`openssl rand -hex 32` each).
 > At the end show me the workers.dev link and the BOT_KEY.
 
-Then the member sends you the link and the BOT_KEY, and you do step 5 with them. If `app/` isn't on your computer,
+Then the member sends you the link and the BOT_KEY, and you do steps 5 to 7 with them. If `app/` isn't on your computer,
 fetch the two scripts first:
 
 ```sh
 mkdir -p /workspace/goat-office && cd /workspace/goat-office
-for f in report.sh card.sh; do curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/main/bot-kit/skills/goat-office-report/$f"; done
+for f in report.sh card.sh grok-link.sh; do curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/main/bot-kit/skills/goat-office-report/$f"; done
 ```

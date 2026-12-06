@@ -10,8 +10,10 @@ export type Hook = { url: string; key: string }
 
 // Sends to the Lead's webhook (the secrets) unless a bot registered its own inbox webhook.
 export async function sendToLead(env: Env, payload: LeadPayload, timeoutMs = 10_000, hook?: Hook): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const url = hook?.url ?? env.GROK_WEBHOOK_URL
+  if (!url) return { ok: false, reason: 'no Grok webhook set' }
   try {
-    const res = await fetch(hook?.url ?? env.GROK_WEBHOOK_URL, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { authorization: `Bearer ${hook?.key ?? env.GROK_WEBHOOK_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify(payload),

@@ -34,7 +34,7 @@ Use the `goat-office-report` skill. In short:
 
 Tier bands come from goat-hq. The office works the tier out from the business card.
 
-## The office inbox
+## Messages from the office
 
-This bot owns its own **GOAT office inbox** routine with a webhook trigger, so office messages reach it directly.
-Set it up from `bot-kit/bot-inbox-routine.md` and register it with `hook.sh`.
+The member often writes to you from the office: it opens your Grok chat with their message typed in, and they send
+it. Treat it like any other chat message, and report your work to the office with `report.sh` as usual.

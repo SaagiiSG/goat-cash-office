@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotState, ChatMessage, Snapshot, Task } from '@shared/protocol'
 import { parseMention } from '@/ui/mention'
 import { Composer } from '@/ui/Composer'
@@ -171,6 +171,31 @@ describe('renderMarkdown', () => {
 })
 
 describe('OfficeUI', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it("opens the bot's own Grok chat with the message typed in, once the office has its Grok link", async () => {
+    const send = vi.fn(async () => {})
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: 'a3305028' } }) })} />)
+    await userEvent.type(screen.getByPlaceholderText(/Багтаа бичих/), 'hello{Enter}')
+    expect(send).not.toHaveBeenCalled()
+    const url = new URL(open.mock.calls[0][0] as string)
+    expect(url.searchParams.get('id')).toBe('a3305028')
+    expect(url.searchParams.get('text')).toBe('hello')
+    expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
+  })
+
+  it("answers a waiting question in that bot's Grok chat, together with the question it asked", async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] } })] }, { offer: { status: 'waiting', grokId: '2ad8d2db' } })
+    render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'B' }))
+    const url = new URL(open.mock.calls[0][0] as string)
+    expect(url.searchParams.get('id')).toBe('2ad8d2db')
+    expect(url.searchParams.get('text')).toContain('Үнийг өөрчлөх үү?')
+    expect(url.searchParams.get('text')).toMatch(/B$/)
+  })
+
   it('keeps panels and the message box working when WebGL is unavailable', () => {
     render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
     expect(screen.getByText(/3D оффисыг харуулж чадсангүй/)).toBeInTheDocument()
@@ -179,11 +204,11 @@ describe('OfficeUI', () => {
     expect(screen.getByPlaceholderText(/Багтаа бичих/)).toBeInTheDocument()
   })
 
-  it("opens the Lead's chat after sending to the team, so the message and the answer are visible", async () => {
+  it("still sends through the office chat for a bot with no Grok link, and opens the Lead's panel", async () => {
     const send = vi.fn(async () => {})
     render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
     await userEvent.type(screen.getByPlaceholderText(/Багтаа бичих/), 'hello{Enter}')
-    expect(send).toHaveBeenCalledWith('team', 'hello')
+    expect(send.mock.calls[0].slice(0, 2)).toEqual(['team', 'hello'])
     expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
   })
 

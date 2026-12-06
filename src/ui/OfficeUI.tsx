@@ -19,6 +19,7 @@ import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
 import { Composer } from './Composer'
 import { DonePanel } from './DonePanel'
+import { grokPromptUrl } from './grokLink'
 import { TeamList } from './TeamList'
 import { Login } from './Login'
 import { NowPanel } from './NowPanel'
@@ -90,11 +91,19 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     setChatBot((cur) => (cur === id ? null : id))
     setReader(null)
   }, [])
-  // The Lead answers for the team, so a team message opens the Lead's chat; the member sees it land and the reply arrive.
+  // Talking happens in Grok: the bot's own chat opens with the text typed in, so every Grok tool and approval works
+  // there, and the bot's reports show here. A bot without a saved Grok link still gets the old office chat.
+  const talk = useCallback((b: BotId | 'team', t: string, questionId?: string) => {
+    const grokId = snapshot?.bots.find((x) => x.id === (b === 'team' ? 'lead' : b))?.grokId
+    if (!grokId) return void api.send(b, t, questionId)
+    const question = questionId ? snapshot?.tasks.find((x) => x.question?.id === questionId)?.question?.text : undefined
+    window.open(grokPromptUrl(grokId, question ? mn.now.grokAnswer(question, t) : t), '_blank', 'noopener')
+  }, [api, snapshot])
+  // The Lead answers for the team, so a team message opens the Lead's panel.
   const sendAndOpen = useCallback((b: BotId | 'team', t: string) => {
-    void api.send(b, t)
+    talk(b, t)
     setChatBot(b === 'team' ? 'lead' : b)
-  }, [api])
+  }, [talk])
   const openTask = useCallback((t: Task) => (t.status === 'done' ? setReader(t) : setChatBot(t.bot)), [])
   const shortcuts = useMemo(
     () => ({
@@ -177,7 +186,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           snapshot={snapshot}
           now={now}
           heightPx={sheetH}
-          onAnswer={(b, t, q) => void api.send(b, t, q)}
+          onAnswer={talk}
           onOpenBot={(id) => setChatBot(id)}
           onOpenTask={openTask}
           onSend={sendAndOpen}
@@ -188,7 +197,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
           <SheetContent side="bottom" className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl p-0">
             <SheetTitle className="sr-only">{mn.chat.back}</SheetTitle>
-            {chatBot && <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={(b, t) => void api.send(b, t)} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />}
+            {chatBot && <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={talk} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />}
           </SheetContent>
         </Sheet>
       )}
@@ -212,9 +221,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         {snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0 && !chatBot ? (
           <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} />
         ) : chatBot ? (
-          <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={(b, t) => void api.send(b, t)} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />
+          <BotChat snapshot={snapshot} bot={chatBot} now={now} onSend={talk} onRetry={(id) => void api.retry(id)} onBack={() => setChatBot(null)} />
         ) : (
-          <NowPanel snapshot={snapshot} now={now} onAnswer={(b, t, q) => void api.send(b, t, q)} onOpenBot={openBot} showTeam={false} />
+          <NowPanel snapshot={snapshot} now={now} onAnswer={talk} onOpenBot={openBot} showTeam={false} />
         )}
       </aside>}
 

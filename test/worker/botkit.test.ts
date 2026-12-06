@@ -19,8 +19,9 @@ describe('bot kit', () => {
     }
   })
 
-  it('gives every teammate except the Lead its own office inbox', () => {
-    for (const b of BOTS.filter((x) => x.id !== 'lead')) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).toContain('bot-inbox-routine.md')
+  it('asks no bot to set up an office inbox routine: the office opens Grok chats instead', () => {
+    for (const b of BOTS) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).not.toMatch(/inbox-routine\.md|GROK_WEBHOOK/)
+    expect(setupSkill).not.toMatch(/inbox-routine\.md|GROK_WEBHOOK/)
   })
 
   it('copies every office script into the shared workspace, on install and on update', () => {
