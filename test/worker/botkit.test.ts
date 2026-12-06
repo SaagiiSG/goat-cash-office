@@ -25,6 +25,12 @@ describe('bot kit', () => {
     }
   })
 
+  it('downloads code only from the default branch, never from main (main holds the empty scaffold)', () => {
+    for (const md of [setupSkill, lesson]) expect(md).not.toMatch(/goat-cash-office\/(archive\/refs\/heads\/main|main\/)/)
+    expect(setupSkill).toContain('https://api.github.com/repos/SaagiiSG/goat-cash-office/tarball')
+    expect(setupSkill).toContain('https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/')
+  })
+
   it('asks no bot to set up an office inbox routine: the office opens Grok chats instead', () => {
     for (const b of BOTS) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).not.toMatch(/inbox-routine\.md|GROK_WEBHOOK/)
     expect(setupSkill).not.toMatch(/inbox-routine\.md|GROK_WEBHOOK/)

@@ -46,7 +46,7 @@ TAG=$(git tag --sort=-v:refname | head -1); [ -z "$TAG" ] || git checkout --quie
 ```
 
 No git? Download the newest code instead:
-`mkdir -p app && curl -sSL https://github.com/SaagiiSG/goat-cash-office/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C app && cd app`
+`mkdir -p app && curl -sSL https://api.github.com/repos/SaagiiSG/goat-cash-office/tarball | tar xz --strip-components=1 -C app && cd app`
 
 ## 3. Install and deploy
 
@@ -231,5 +231,5 @@ fetch the two scripts first:
 
 ```sh
 mkdir -p /workspace/goat-office && cd /workspace/goat-office
-for f in report.sh card.sh grok-link.sh; do curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/main/bot-kit/skills/goat-office-report/$f"; done
+for f in report.sh card.sh grok-link.sh; do curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/$f"; done
 ```
