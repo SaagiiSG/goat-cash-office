@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { buildLayout, type Layout, type Rect, type Vec3, type WallSeg } from '@/scene/building/layout'
 import { CUT_H, WALL_H, cutHeight, hides, sightPoints, wallHeight } from '@/scene/building/cutaway'
+import { capBoxes } from '@/scene/building/Walls'
 import { screenLines } from '@/scene/building/screens'
 import type { Meeting } from '@/scene/motion/placement'
 import { mn } from '@/i18n/mn'
@@ -105,5 +106,13 @@ describe('screenLines', () => {
     expect(lines[0]).toBe('Avatar судалгаа')
     expect(lines.join('\n')).toContain('Судлаач')
     expect(lines.join('\n')).toContain('Креатив')
+  })
+})
+
+describe('wall caps', () => {
+  it('stand above the wall top so their top faces are never coplanar', () => {
+    const { cap, doorCap } = capBoxes([[0, 3]], [3, 4], 0.23, 'trim')
+    expect(cap[0].y1).toBeGreaterThanOrEqual(0.005)
+    expect(doorCap!.y1).toBeGreaterThanOrEqual(WALL_H + 0.005)
   })
 })

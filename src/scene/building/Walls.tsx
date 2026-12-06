@@ -94,6 +94,17 @@ function wallBoxes(w: WallSeg, avoid: [number, number][], hi: boolean): Box[] {
   return out
 }
 
+/** The cap stands this far above the wall top, so its top never shares a plane with the wall's and z-fights. */
+export const CAP_LIFT = 0.012
+
+/** The brown cap boxes: one per stretch of wall (relative to the wall top, y = 0), plus one over a door in wall-space heights. */
+export function capBoxes(gaps: [number, number][], door: [number, number] | undefined, t: number, m: Mat) {
+  return {
+    cap: gaps.map(([s0, s1]): Box => ({ s0, s1, y0: -0.04, y1: CAP_LIFT, t, m })),
+    doorCap: door && ({ s0: door[0], s1: door[1], y0: WALL_H - 0.04, y1: WALL_H + CAP_LIFT, t, m } as Box),
+  }
+}
+
 function merge(boxes: Box[], place?: (g: THREE.BufferGeometry) => void, y0 = 0): Partial<Record<Mat, THREE.BufferGeometry>> {
   const by: Partial<Record<Mat, THREE.BufferGeometry[]>> = {}
   for (const b of boxes) {
@@ -155,13 +166,14 @@ export function Walls({ layout, night, quality, reducedMotion }: { layout: Layou
         const gaps = w.door ? [[-ext, dc - w.door.width / 2], [dc + w.door.width / 2, L + ext]] : [[-ext, L + ext]]
         const capMat: Mat = w.kind === 'glass' ? 'frame' : 'trim'
         // the cap rides the top of the wall; over a door it belongs to the upper part, so a cut wall leaves the doorway open
-        if (w.door) upper.push({ s0: dc - w.door.width / 2, s1: dc + w.door.width / 2, y0: WALL_H - 0.04, y1: WALL_H, t, m: capMat })
+        const { cap, doorCap } = capBoxes(gaps as [number, number][], w.door && [dc - w.door.width / 2, dc + w.door.width / 2], t, capMat)
+        if (doorCap) upper.push(doorCap)
         return {
           wall: w,
           center: centerOf(r.rect),
           angle: Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]),
           upper: merge(upper, undefined, CUT_H),
-          cap: merge(gaps.map(([s0, s1]) => ({ s0, s1, y0: -0.04, y1: 0, t, m: capMat })))[capMat]!,
+          cap: merge(cap)[capMat]!,
           capMat,
         }
       }),
