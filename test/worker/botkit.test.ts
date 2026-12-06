@@ -165,6 +165,26 @@ describe('bot kit', () => {
       expect(script.indexOf('нэвтэрнэ')).toBeLessThan(script.indexOf('Бүх bot-оо холбох'))
     })
 
+    it('fills the business card from the Lead memory before the fan-out, and reports what it filled', () => {
+      for (const t of [connect, updateFile!]) {
+        const cardAt = t.indexOf('card.sh get')
+        expect(cardAt).toBeGreaterThan(-1)
+        expect(cardAt).toBeGreaterThan(t.indexOf('"kind":"checkin"'))
+        expect(cardAt).toBeLessThan(t.indexOf('**Message each picked bot**'))
+        expect(t).toContain('card.sh put')
+        expect(t).toMatch(/never guess or invent/i)
+        expect(t).toMatch(/never overwrite a key the card already has/i)
+        expect(t).toMatch(/which card facts you filled and which you left/i)
+        const ex = t.match(/card\.sh put '(\{[^']*\})'/)![1]
+        const facts = JSON.parse(ex).facts
+        const ok = ['sell', 'channel', 'country', 'problem', 'goal', 'customer', 'revenueUsd', 'adSpendUsd']
+        for (const [k, v] of Object.entries(facts)) {
+          expect(ok).toContain(k)
+          expect(typeof v).toBe(k.endsWith('Usd') ? 'number' : 'string')
+        }
+      }
+    })
+
     it('fix round 2: the update file keeps its preamble and carries the setup section verbatim', () => {
       const lines = updateFile!.split('\n')
       expect(lines).toContain('## Connect the team')

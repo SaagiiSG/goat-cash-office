@@ -15,14 +15,30 @@ sh /workspace/goat-office/report.sh '{"bot":"lead","kind":"checkin"}'
 sh /workspace/goat-office/grok-link.sh lead '<your own Grok bot id>'
 ```
 
-2. **Pick the GOAT bots from your teammate roster.** A bot is GOAT only if its name is `Goat <role>`, where the role
+2. **Fill the business card from your memory, before you message anyone.** Read it:
+
+```sh
+sh /workspace/goat-office/card.sh get
+```
+
+   Then put what you already know about the member's business into every key that is still empty, only facts you are
+   sure of. The office asks the member for the rest. Keys: `sell`, `channel`, `country`, `problem`, `goal`, `customer`
+   (text, in Mongolian), `revenueUsd`, `adSpendUsd` (numbers, monthly USD).
+
+```sh
+sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}}'
+```
+
+   Never guess or invent a fact, and never guess a number. Never overwrite a key the card already has: send only the
+   keys that are empty. If you are sure of nothing, skip this step.
+3. **Pick the GOAT bots from your teammate roster.** A bot is GOAT only if its name is `Goat <role>`, where the role
    words are Lead, Coach, Researcher, Offer, Creative, Media Buyer and Analyst. `&` joins two roles in one name, for
    example `Goat Offer & Creative` plays `offer` and `creative`. A bare "Goat" prefix is not enough. Skip every other
    bot, even if it looks related. Skip yourself in the roster: `lead` counts as found, because you check yourself in
    in step 1 and never message yourself. The roster can cut off with "...and more"; use only what you can see.
-3. **Tell the member (in Mongolian) who you picked** and which of the seven roles you could not find, before you send
+4. **Tell the member (in Mongolian) who you picked** and which of the seven roles you could not find, before you send
    anything. Connect the bots you found anyway.
-4. **Message each picked bot** with `SendToAgent`, priority on so it wakes up, one message per bot, from this chat
+5. **Message each picked bot** with `SendToAgent`, priority on so it wakes up, one message per bot, from this chat
    (not from a routine). The message is the same for every bot and needs nothing from its Instructions:
 
 ```text
@@ -34,13 +50,13 @@ sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>
 3. Reply to me with one word: "done". If the first line it prints is not 204 (report.sh) or 200 (grok-link.sh), reply "failed: <the error>" instead. Do not start any task. Send no other report for this check-in: no start, step or done.
 ```
 
-5. **Retry.** For `Багаа оффист холбо: <office id>`, message only the one roster bot whose name holds that role
+6. **Retry.** For `Багаа оффист холбо: <office id>`, message only the one roster bot whose name holds that role
    (a bot that plays two roles checks in for both). Nothing else changes. Role words map to office ids: Lead→lead,
    Coach→coach, Researcher→researcher, Offer→offer, Creative→creative, Media Buyer→media, Analyst→analyst. A retry for
    `lead` means you check yourself in again (step 1). If you can't see that role's bot in its roster, tell the member
    in Mongolian and give them the check-in message to paste into that bot's own Grok chat, so each bot still checks in for itself.
-6. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
-   Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. The office shows who connected;
+7. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
+   Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. Also list which card facts you filled and which you left for the office to ask. The office shows who connected;
    the member can press the retry for the rest after 5 minutes.
 
 Rules:
