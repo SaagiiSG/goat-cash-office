@@ -23,6 +23,7 @@ Use the `goat-office-report` skill. In short:
 - Something broke: `kind "error"` with what broke.
 - Finished: `kind "done"` with the full Markdown `result` (the member reads it in the office) and `handoffTo` when someone continues.
 - Answering an office message: `kind "reply"` with `"replyTo":"<messageId>"`.
+- Working with a teammate on the same task: add `"with":["<teammate id>"]` (up to 6 ids) to your `start` or `step` report. You never send `team`; your team is built in.
 
 ## Course skills by tier
 

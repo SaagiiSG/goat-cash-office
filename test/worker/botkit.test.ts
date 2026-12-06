@@ -8,6 +8,8 @@ const reportSkill = Object.values(import.meta.glob('../../bot-kit/skills/goat-of
 const setupSkill = Object.values(import.meta.glob('../../bot-kit/skills/goat-office-setup/SKILL.md', { query: '?raw', import: 'default', eager: true }))[0] as string
 const scripts = Object.keys(import.meta.glob('../../bot-kit/skills/goat-office-report/*.sh')).map((p) => p.split('/').pop()!)
 
+const lesson = Object.values(import.meta.glob('../../docs/lesson-steps.md', { query: '?raw', import: 'default', eager: true }))[0] as string
+
 const jsonBlocks = (md: string) => [...md.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1])
 
 describe('bot kit', () => {
@@ -42,5 +44,21 @@ describe('bot kit', () => {
   it('shows every report kind at least once', () => {
     const kinds = new Set(jsonBlocks(reportSkill).map((b) => JSON.parse(b).kind))
     for (const k of ['start', 'step', 'waiting', 'error', 'done', 'reply']) expect(kinds.has(k), k).toBe(true)
+  })
+
+  it('documents name, team and with with valid examples', () => {
+    const reports = jsonBlocks(reportSkill).map((b) => JSON.parse(b))
+    expect(reports.some((r) => r.name && r.team)).toBe(true)
+    expect(reports.some((r) => Array.isArray(r.with) && r.with.length)).toBe(true)
+    expect(reportSkill).toContain('Add your own bot')
+    expect(reportSkill).toContain('grok-link.sh')
+  })
+
+  it('tells every bot to use with when working with a teammate', () => {
+    for (const b of BOTS) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).toContain('"with"')
+  })
+
+  it('has a lesson section for adding your own bot', () => {
+    expect(lesson).toContain('Өөрийн bot нэмэх')
   })
 })

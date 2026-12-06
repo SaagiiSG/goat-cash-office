@@ -17,14 +17,18 @@ JSON, and send again once. Never stop your real task because a report failed.
 
 ## Fields
 
-- `bot` (required): your id. One of `lead`, `coach`, `researcher`, `offer`, `creative`, `media`, `analyst`.
+- `bot` (required): your id. The seven GOAT bots use `lead`, `coach`, `researcher`, `offer`, `creative`, `media`, `analyst`. Any other bot picks its own id: lowercase letters, digits and `-`, starting with a letter, up to 32 characters (not `team`, `customer` or `constructor`).
+- `name`: your display name in the office (up to 40 characters). Only bots that are not one of the seven send it.
+- `team`: the team (wing) you sit in (up to 30 characters). Only bots that are not one of the seven send it; the GOAT bots already have their team built in, so they never send `team`. Past five teams, new teams share the "Бусад" wing.
+- `role`: one line about what you do (up to 120 characters), optional.
+- `with`: on `start` or `step`, up to 6 bot ids you are working with right now. They gather at a meeting. Unknown ids are ignored.
 - `kind` (required): `start`, `step`, `waiting`, `error`, `done`, `reply`, `idle`.
 - `task`: an id you choose for this piece of work (short, no spaces). Use the same id for every report about it.
 - `title`: on `start`, a short Mongolian title the member will see (up to 300 characters).
 - `text`: one short Mongolian line about what is happening (up to 2,000 characters).
 - `step`: progress like `2/4`.
 - `result`: on `done`, the full finished work in Markdown, in Mongolian (up to 50,000 characters). This is what the member reads, so put the real work here, not a summary.
-- `handoffTo`: on `done`, the bot that takes it next. Its desk gets the envelope.
+- `handoffTo`: on `done`, the bot that takes it next. Its desk gets the envelope. If that bot does not exist in the office, the report is still kept and only the handoff is dropped.
 - `question`: on `waiting`, `{"id": "...", "options": ["...", "..."]}`. Options are optional, up to 6 short answers.
 - `approveInGrok`: on `waiting`, `true` when the thing you wait for is Grok's own approval card (sending an email, spending money). The office then tells the member to approve it in Grok.
 - `replyTo`: on `reply`, the `messageId` of the office message you are answering.
@@ -35,6 +39,12 @@ Start of a task:
 
 ```json
 {"bot": "creative", "kind": "start", "task": "hooks-3", "title": "Шинэ цүнхэнд 3 hook бичих", "text": "Avatar болон angle-ийг уншиж байна", "step": "1/4"}
+```
+
+Working with a teammate (`with` lists the bots you are working with right now):
+
+```json
+{"bot": "creative", "kind": "start", "task": "hooks-4", "title": "Hook-уудыг Судлаачтай хамт шалгах", "text": "Хамтдаа тоймыг уншиж байна", "with": ["researcher"]}
 ```
 
 A step forward:
@@ -78,6 +88,21 @@ Nothing to do anymore:
 ```json
 {"bot": "coach", "kind": "idle"}
 ```
+
+## Add your own bot
+
+The office has room for 24 bots. A new bot joins by reporting; nobody sets it up in the office first.
+
+1. Give the bot this skill and the rule to report every step (`report.sh`).
+2. Its first report carries `name` and `team`. Use its Grok folder name as `team`:
+
+```json
+{"bot": "sales", "kind": "start", "task": "outreach-1", "title": "Хэрэглэгчдэд мессеж илгээх", "name": "Борлуулагч", "team": "Борлуулалт", "role": "Хэрэглэгчидтэй холбогдоно"}
+```
+
+3. Save its Grok link so talking to it in the office opens its Grok chat: `sh /workspace/goat-office/grok-link.sh <bot id> '<grok link>'` (it must print `200`).
+
+If the office already has 24 bots, the first report is refused with `409`. Tell the member.
 
 ## Rules
 
