@@ -211,6 +211,20 @@ describe('OfficeUI', () => {
     expect(url.searchParams.get('text')).toMatch(/B$/)
   })
 
+  it("quotes this bot's own question when another bot picked the same question id", async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const tasks = [
+      task({ id: 't-m', bot: 'media', status: 'waiting', question: { id: 'shared-price', text: 'Төсвийг нэмэх үү?' } }),
+      task({ id: 'offer:t-m', bot: 'offer', status: 'waiting', question: { id: 'shared-price', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] } }),
+    ]
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done', tasks }, { media: { status: 'waiting' }, offer: { status: 'waiting', grokId: '2ad8d2db' } }) })} />)
+    await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'B' }))
+    const text = new URL(open.mock.calls[0][0] as string).searchParams.get('text')
+    expect(text).toContain('Үнийг өөрчлөх үү?')
+    expect(text).not.toContain('Төсвийг')
+  })
+
   it('keeps the roster, waiting stack, done tray and message box working when WebGL is unavailable', async () => {
     const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?' } })] }, { offer: { status: 'waiting' } })
     render(<OfficeUI api={fakeApi({ snapshot: snap })} />)

@@ -117,7 +117,8 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const talk = useCallback((b: BotId | 'team', t: string, questionId?: string) => {
     const grokId = snapshot?.bots.find((x) => x.id === (b === 'team' ? 'lead' : b))?.grokId
     if (!grokId) return void api.send(b, t, questionId)
-    const question = questionId ? snapshot?.tasks.find((x) => x.question?.id === questionId)?.question?.text : undefined
+    // bots pick their own question ids, so two bots on a shared task can pick the same one
+    const question = questionId ? snapshot?.tasks.find((x) => x.bot === b && x.question?.id === questionId)?.question?.text : undefined
     window.open(grokPromptUrl(grokId, question ? mn.now.grokAnswer(question, t) : t), '_blank', 'noopener')
   }, [api, snapshot])
   // The Lead answers for the team, so a team message opens the Lead's panel.
