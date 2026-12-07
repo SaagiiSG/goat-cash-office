@@ -71,20 +71,65 @@ describe.each(CASES)('walk on %s', (_name, input) => {
     }
   })
 
-  it('walks from the entrance through every wing door and back out', () => {
-    const s = walkStart(l).pos
-    for (const room of l.rooms.filter((r) => r.kind !== 'hall' && r.kind !== 'entrance')) {
-      const d = room.door.pos
-      // from just outside the door in the hall, push straight through it into the room
-      const dir = room.rect.minX < d[0] - 1e-6 && room.rect.maxX > d[0] + 1e-6 ? [0, d[2] < (room.rect.minZ + room.rect.maxZ) / 2 ? 1 : -1] : [d[0] < (room.rect.minX + room.rect.maxX) / 2 ? 1 : -1, 0]
+  /** Which way a room lies from its hall door, as a unit axis vector, and the door's width. */
+  const doorOf = (room: (typeof l.rooms)[number]) => {
+    const d = room.door.pos
+    const dir = room.rect.minX < d[0] - 1e-6 && room.rect.maxX > d[0] + 1e-6 ? [0, d[2] < (room.rect.minZ + room.rect.maxZ) / 2 ? 1 : -1] : [d[0] < (room.rect.minX + room.rect.maxX) / 2 ? 1 : -1, 0]
+    const wall = room.walls.find((w) => w.door && Math.hypot(w.door.center[0] - d[0], w.door.center[1] - d[2]) < 1e-6)!
+    return { d, dir, lat: [-dir[1], dir[0]], width: wall.door!.width }
+  }
+  const doorRooms = l.rooms.filter((r) => r.kind !== 'hall')
+
+  it('walks through every door from the hall into the room and back out (entrance included)', () => {
+    for (const room of doorRooms) {
+      const { d, dir } = doorOf(room)
       const from: Vec3 = [d[0] - dir[0] * 1.2, 0, d[2] - dir[1] * 1.2]
       const inside = walk(l, from, { x: dir[0] * 1.6, z: dir[1] * 1.6 }, 1.5)
-      const into = (inside[0] - d[0]) * dir[0] + (inside[2] - d[2]) * dir[1]
-      expect(into, room.id).toBeGreaterThan(0.5)
+      expect((inside[0] - d[0]) * dir[0] + (inside[2] - d[2]) * dir[1], room.id).toBeGreaterThan(0.5)
       const back = walk(l, inside, { x: -dir[0] * 1.6, z: -dir[1] * 1.6 }, 2.5)
       expect(clearance(l, back)).toBeGreaterThanOrEqual(R - 1e-6)
     }
-    expect(clearance(l, s)).toBeGreaterThanOrEqual(R)
+  })
+
+  it('from walkStart, steering through the entrance door lands in the hall', () => {
+    const ent = l.rooms.find((r) => r.kind === 'entrance')!
+    const { d, dir } = doorOf(ent)
+    const target: Vec3 = [d[0] - dir[0] * 1.5, 0, d[2] - dir[1] * 1.5] // 1.5 m into the hall
+    let p = walkStart(l).pos
+    for (let i = 0; i < 60 * 8; i++) {
+      const [dx, dz] = [target[0] - p[0], target[2] - p[2]]
+      const dist = Math.hypot(dx, dz)
+      if (dist < 0.2) break
+      p = walkStep(p, { x: (dx / dist) * 1.6, z: (dz / dist) * 1.6 }, 1 / 60, o)
+    }
+    expect(Math.hypot(target[0] - p[0], target[2] - p[2])).toBeLessThan(0.5)
+    expect(clearance(l, p)).toBeGreaterThanOrEqual(R - 1e-6)
+  })
+
+  it.each([1, -1])('a 30 degree slide into a door jamb (side %i) neither passes the wall nor traps', (side) => {
+    for (const room of doorRooms) {
+      const { d, dir, lat, width } = doorOf(room)
+      const c = d[0] * lat[0] + d[2] * lat[1]
+      const jamb = c + (width / 2) * side // the jamb end the path is aimed at
+      const t = Math.tan(Math.PI / 6)
+      const along = (q: Vec3, v: number[]) => q[0] * v[0] + q[2] * v[1]
+      const n0 = along([d[0], 0, d[2]], dir) // wall position along the walking direction
+      const startInto = n0 - 1.2
+      // aim: the straight line from here reaches the wall exactly at the jamb; side * lateral velocity moves toward +lat*side
+      const startLat = jamb - 1.2 * t * side
+      const from: Vec3 = [dir[0] * startInto + lat[0] * startLat, 0, dir[1] * startInto + lat[1] * startLat]
+      if (clearance(l, from) < R) continue // furniture on the approach; the other doors cover it
+      const v = { x: (dir[0] + lat[0] * t * side) * 1.6 * Math.cos(Math.PI / 6), z: (dir[1] + lat[1] * t * side) * 1.6 * Math.cos(Math.PI / 6) }
+      let p = from
+      for (let i = 0; i < 60 * 3; i++) {
+        p = walkStep(p, v, 1 / 60, o)
+        const gap = Math.abs(along(p, lat) - c) < width / 2 - 1e-6
+        if (!gap) expect(along(p, dir), room.id).toBeLessThan(n0 + 1e-6) // never through solid wall
+        expect(clearance(l, p), room.id).toBeGreaterThanOrEqual(R - 1e-6)
+      }
+      const back = walk(l, p, { x: -dir[0] * 1.6, z: -dir[1] * 1.6 }, 2)
+      expect(along(p, dir) - along(back, dir), room.id).toBeGreaterThan(0.5) // walks back out
+    }
   })
 })
 
@@ -105,8 +150,9 @@ describe('walkStep on a plain wall', () => {
     let p: Vec3 = [x, 0, z - 2]
     const a = (20 * Math.PI) / 180
     for (let i = 0; i < 120; i++) p = walkStep(p, { x: Math.sin(a) * 1.6, z: Math.cos(a) * 1.6 }, 1 / 60, o)
+    expect(p[2]).toBeGreaterThan(z - R - 0.02)
     expect(p[2]).toBeLessThan(z - R + 0.02)
-    expect(Math.abs(p[0] - x)).toBeGreaterThan(0.5)
+    expect(p[0] - x).toBeGreaterThan(0.9) // stopping dead on contact would leave ~0.62; real sliding ~1.09
   })
 })
 
