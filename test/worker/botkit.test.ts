@@ -320,4 +320,14 @@ describe('bot kit', () => {
       expect(updateFile).toContain(sec)
     })
   })
+
+  it('has customers.sh, documented, and the Researcher writes profiles from memory and research only', async () => {
+    expect(scripts).toContain('customers.sh')
+    expect(reportSkill).toContain('customers.sh')
+    const researcher = bots['../../bot-kit/bots/researcher.md']
+    expect(researcher).toContain('customers.sh')
+    expect(researcher).toMatch(/memory and research/i)
+    expect(researcher).toMatch(/never (make|invent)/i)
+    expect(researcher).toContain('"main"')
+  })
 })

@@ -1,8 +1,9 @@
+import { statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { counts, displayStatus, teamsOf } from '@/state/derive'
-import { simulateDay } from '@/state/simulate'
+import { shiftEvent, simulateDay } from '@/state/simulate'
 import { buildLayout } from '@/scene/building/layout'
 import { placeBots } from '@/scene/motion/placement'
 
@@ -134,5 +135,28 @@ describe('simulateDay with a non-GOAT bot', () => {
     expect(tasks.some((t) => t.with?.length)).toBe(true)
     expect(tasks.some((t) => t.handoffTo && bots.find((b) => b.id === t.bot)?.team !== bots.find((b) => b.id === t.handoffTo)?.team)).toBe(true)
     expect(bots.some((b) => b.status === 'idle')).toBe(true)
+  })
+})
+
+describe('customer profiles', () => {
+  it('starts empty and a customers event replaces the list', () => {
+    expect(emptySnapshot().customers).toEqual([])
+    const c = { id: 'a', name: 'Ээж', by: 'researcher' as const, updatedAt: 1 }
+    expect(applyEvent(emptySnapshot(), { type: 'customers', customers: [c] }).customers).toEqual([c])
+  })
+
+  it('customers.sh is executable like the other report scripts', () => {
+    expect(statSync('bot-kit/skills/goat-office-report/customers.sh').mode & 0o111).not.toBe(0)
+  })
+
+  it('the simulated day shows demo profiles, one main', () => {
+    const e = simulateDay(1).map((s) => s.event).find((x) => x.type === 'customers')
+    expect(e?.type === 'customers' && e.customers.filter((c) => c.main)).toHaveLength(1)
+  })
+
+  it('dates the simulated profiles when the day starts, so the panel says "just now", not 1970', () => {
+    const e = simulateDay(1).map((s) => s.event).find((x) => x.type === 'customers')!
+    const shifted = shiftEvent(e, 5_000)
+    expect(shifted.type === 'customers' && shifted.customers.map((c) => c.updatedAt)).toEqual(e.type === 'customers' && e.customers.map((c) => c.updatedAt + 5_000))
   })
 })

@@ -111,6 +111,31 @@ The office has room for 24 bots. A new bot joins by reporting; nobody sets it up
 
 If the office already has 24 bots, the first report is refused with `409`. Tell the member.
 
+## Customer profiles
+
+Only the Researcher writes these. The office shows them as the people the team sells to: the main customer
+and up to 5 other kinds of that customer, each as a small person in the hall. Write them from your memory and
+research about this member's customers. Never make anything up. Leave a field out when you don't know it, and
+ask the member when you are unsure. Mark the target customer `"main":true` (at most one), then at most 5 others.
+
+Save the whole list to a file and send it. Each send replaces the old list, and an empty list clears it:
+
+```sh
+sh /workspace/goat-office/customers.sh /workspace/goat-office/customers.json
+```
+
+```jsonc
+{"bot": "researcher", "customers": [
+  {"id": "main", "name": "Ажилтай залуу ээж", "main": true, "who": "28-35 настай, ажилтай, нэг хүүхэдтэй", "wants": "Цаг хэмнэх", "blocks": "Чанарт эргэлздэг", "where": "Instagram, Facebook бүлгүүд", "hook": "Орой болгон 20 минут хэмнэ"},
+  {"id": "student", "name": "Анх удаа авч байгаа оюутан", "who": "19-23 настай"}
+]}
+```
+
+- `id` (required): a short stable id you choose, up to 40 characters, never repeated in the list. Keep the same id when you update a profile.
+- `name` (required): a short label. `who`, `wants`, `blocks`, `where`, `hook`: one or two lines each, optional. Everything is trimmed to 300 characters.
+- At most 6 profiles in all: more is refused with `400` and nothing changes. A second `main` is refused too.
+- `customers.sh` prints `200` when the office has it. The office sets `by` and the time itself.
+
 ## Rules
 
 - Write `title`, `text` and `result` in Mongolian (or the language the member asked for). Marketing terms (offer, ROAS, hook, avatar, bundle) stay English.

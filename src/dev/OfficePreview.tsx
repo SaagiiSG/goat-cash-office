@@ -49,6 +49,7 @@ export function OfficePreview() {
         seatRoomId={seatRoomId}
         onBotClick={(id) => setFocus((f) => (f === id ? undefined : id))}
         onDoorClick={(id) => setSeat((s) => (s === id ? null : id))}
+        onSelectCustomer={() => {}}
       />
     </div>
   )

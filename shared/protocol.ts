@@ -84,6 +84,20 @@ export interface FeedItem {
   handoffTo?: BotId
 }
 
+/** One kind of the member's customer, written by a bot (never by the office). */
+export interface CustomerProfile {
+  id: string
+  name: string
+  main?: boolean
+  who?: string
+  wants?: string
+  blocks?: string
+  where?: string
+  hook?: string
+  by: BotId
+  updatedAt: number
+}
+
 export interface Snapshot {
   version: string
   bots: BotState[]
@@ -92,6 +106,7 @@ export interface Snapshot {
   feed: FeedItem[]
   card: Card
   tier: Tier
+  customers: CustomerProfile[]
   onboarding: 'new' | 'asking' | 'done'
   /** When the member last pressed "connect the team". */
   connectStartedAt?: number
@@ -105,5 +120,6 @@ export type LiveEvent =
   | { type: 'message'; message: ChatMessage }
   | { type: 'feed'; item: FeedItem }
   | { type: 'card'; card: Card; tier: Tier }
+  | { type: 'customers'; customers: CustomerProfile[] }
   | { type: 'onboarding'; state: Snapshot['onboarding'] }
   | { type: 'connect'; startedAt: number }

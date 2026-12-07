@@ -1,5 +1,5 @@
 import { botInfo } from '@shared/bots'
-import type { BotId, BotState, BotStatus, LiveEvent, ReportKind, Task } from '@shared/protocol'
+import type { BotId, BotState, CustomerProfile, BotStatus, LiveEvent, ReportKind, Task } from '@shared/protocol'
 
 export interface SimStep {
   atMs: number
@@ -46,12 +46,19 @@ const SCRIPT: Beat[] = [
   { at: 28000, bot: 'coach', kind: 'done', task: 'sim-goal', text: 'Зорилго бэлэн', result: 'Энэ долоо хоногт нэг л зүйлд төвлөр: offer.' },
 ]
 
+// Made-up demo profiles for the dev preview only; they never ship as a member's data.
+const DEMO_CUSTOMERS: CustomerProfile[] = [
+  { id: 'demo-main', name: 'Ажилтай залуу ээж', main: true, who: 'Демо: 28-35 настай, ажилтай, нэг хүүхэдтэй', wants: 'Цаг хэмнэх', blocks: 'Чанарт эргэлздэг', where: 'Instagram', hook: 'Орой болгон 20 минут хэмнэ', by: 'researcher', updatedAt: 0 },
+  { id: 'demo-student', name: 'Анх удаа авч байгаа оюутан', who: 'Демо: 19-23 настай', wants: 'Хямд, хурдан', by: 'researcher', updatedAt: 0 },
+  { id: 'demo-gift', name: 'Бэлэг хайж байгаа найз', who: 'Демо: баярын өмнө ирдэг', by: 'researcher', updatedAt: 0 },
+]
+
 const STATUS_OF: Record<ReportKind, BotStatus> = { start: 'working', step: 'working', waiting: 'waiting', error: 'error', done: 'idle', reply: 'idle', idle: 'idle', checkin: 'idle' }
 
 export function simulateDay(seed: number): SimStep[] {
   const rand = mulberry32(seed)
   const tasks = new Map<string, Task>()
-  const steps: SimStep[] = []
+  const steps: SimStep[] = [{ atMs: 0, event: { type: 'customers', customers: DEMO_CUSTOMERS } }]
   let feedId = 1_000_000
   let last = 0
   for (const beat of SCRIPT) {
@@ -87,6 +94,8 @@ export function shiftEvent(e: LiveEvent, t0: number): LiveEvent {
       return { ...e, bot: { ...e.bot, updatedAt: e.bot.updatedAt + t0 } }
     case 'feed':
       return { ...e, item: { ...e.item, at: e.item.at + t0 } }
+    case 'customers':
+      return { ...e, customers: e.customers.map((c) => ({ ...c, updatedAt: c.updatedAt + t0 })) }
     default:
       return e
   }
