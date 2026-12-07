@@ -13,6 +13,7 @@ export function emptySnapshot(): Snapshot {
     feed: [],
     card: {},
     tier: 'T1',
+    customers: [],
     onboarding: 'new',
   }
 }
@@ -42,6 +43,8 @@ export function applyEvent(s: Snapshot, e: LiveEvent): Snapshot {
       return { ...s, feed: [...s.feed, e.item].sort((a, b) => a.id - b.id).slice(-FEED_LIMIT) }
     case 'card':
       return { ...s, card: e.card, tier: e.tier }
+    case 'customers':
+      return { ...s, customers: e.customers }
     case 'onboarding':
       return { ...s, onboarding: e.state }
     case 'connect':

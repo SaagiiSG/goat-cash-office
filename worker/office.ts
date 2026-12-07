@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { BUILT_IN, DEFAULT_TEAM, MAX_BOTS, isBuiltIn, isValidBotId } from '@shared/bots'
 import { ONBOARDING_STEPS, arrivedBots } from '@shared/onboarding'
-import type { BotId, BotState, Card, ChatMessage, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
+import type { BotId, BotState, Card, ChatMessage, CustomerProfile, FeedItem, LiveEvent, ReportIn, ReportKind, Snapshot, Task } from '@shared/protocol'
 import { tierFromRevenue } from '@shared/tier'
 import { OFFICE_VERSION } from '@shared/version'
 import { safeEqual, signSession } from './auth'
@@ -15,6 +15,8 @@ const KEEP_MS = 90 * 24 * 60 * 60 * 1000
 const PRUNE_EVERY_MS = 60 * 60 * 1000
 const KINDS = new Set<ReportKind>(['start', 'step', 'waiting', 'error', 'done', 'reply', 'idle', 'checkin'])
 const LIMITS = { text: 2000, title: 300, step: 40, result: 50_000, id: 100, options: 6, fact: 500, name: 40, team: 30, role: 120, with: 6 }
+const MAX_CUSTOMERS = 6
+const CUSTOMER_TEXT = ['who', 'wants', 'blocks', 'where', 'hook'] as const
 const TEXT_FACTS = ['sell', 'channel', 'country', 'problem', 'goal', 'customer'] as const
 const NUMBER_FACTS = ['revenueUsd', 'adSpendUsd'] as const
 
@@ -167,6 +169,7 @@ export class Office extends DurableObject<Env> {
     if (path === '/live') return this.live(req)
     if (path === '/card' && req.method === 'GET') return Response.json({ card: this.card(), tier: tierFromRevenue(this.card().revenueUsd) })
     if (path === '/card' && req.method === 'PUT') return this.putCard(req)
+    if (path === '/customers' && req.method === 'PUT') return this.putCustomers(req)
     if (path === '/chat' && req.method === 'POST') return this.chat(req)
     if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)
     if (path === '/connect/start' && req.method === 'POST') return this.startConnect()
@@ -184,6 +187,10 @@ export class Office extends DurableObject<Env> {
     const card: Record<string, unknown> = {}
     for (const r of this.sql.exec('SELECT key, value FROM card')) card[r.key as string] = JSON.parse(r.value as string)
     return card as Card
+  }
+
+  private customers(): CustomerProfile[] {
+    return JSON.parse(this.kv('customers') ?? '[]') as CustomerProfile[]
   }
 
   private kv(key: string): string | undefined {
@@ -207,6 +214,7 @@ export class Office extends DurableObject<Env> {
       feed: this.sql.exec('SELECT * FROM (SELECT * FROM feed ORDER BY id DESC LIMIT 200) ORDER BY id ASC').toArray().map(toFeed),
       card,
       tier: tierFromRevenue(card.revenueUsd),
+      customers: this.customers(),
       onboarding: (this.kv('onboarding') as Snapshot['onboarding']) ?? 'new',
       ...(this.kv('connect_started_at') ? { connectStartedAt: Number(this.kv('connect_started_at')) } : {}),
     }
@@ -379,6 +387,39 @@ export class Office extends DurableObject<Env> {
       this.broadcast({ type: 'onboarding', state: 'done' })
     }
     return Response.json({ card, tier })
+  }
+
+  // ---------- customer profiles (bots write them; the office never makes one up) ----------
+
+  private async putCustomers(req: Request): Promise<Response> {
+    const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+    const bad = (error: string) => Response.json({ error }, { status: 400 })
+    if (!b || !isValidBotId(b.bot)) return bad('bot must be a bot id')
+    if (!Array.isArray(b.customers)) return bad('customers must be a list')
+    if (b.customers.length > MAX_CUSTOMERS) return bad(`at most ${MAX_CUSTOMERS} profiles: the main customer and 5 others`)
+    const now = Date.now()
+    const list: CustomerProfile[] = []
+    for (const raw of b.customers as unknown[]) {
+      const c = raw as Record<string, unknown> | null
+      if (!c || typeof c !== 'object') return bad('each profile must be an object')
+      if (typeof c.id !== 'string' || !c.id || c.id.length > 40) return bad('id must be 1 to 40 characters')
+      if (list.some((x) => x.id === c.id)) return bad(`id ${c.id} is used twice`)
+      if (typeof c.name !== 'string' || !c.name.trim()) return bad('name is required')
+      const p: CustomerProfile = { id: c.id, name: c.name.trim().slice(0, 300), by: b.bot, updatedAt: now }
+      if (c.main !== undefined && typeof c.main !== 'boolean') return bad('main must be true or false')
+      if (c.main) p.main = true
+      for (const k of CUSTOMER_TEXT) {
+        if (c[k] === undefined) continue
+        if (typeof c[k] !== 'string') return bad(`${k} must be text`)
+        const v = (c[k] as string).trim().slice(0, 300)
+        if (v) p[k] = v
+      }
+      list.push(p)
+    }
+    if (list.filter((p) => p.main).length > 1) return bad('only one profile can be main')
+    this.setKv('customers', JSON.stringify(list))
+    this.broadcast({ type: 'customers', customers: list })
+    return Response.json({ customers: list })
   }
 
   private startConnect(): Response {
