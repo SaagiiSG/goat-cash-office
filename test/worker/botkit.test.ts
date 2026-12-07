@@ -11,6 +11,11 @@ const scripts = Object.keys(import.meta.glob('../../bot-kit/skills/goat-office-r
 const lesson = Object.values(import.meta.glob('../../docs/lesson-steps.md', { query: '?raw', import: 'default', eager: true }))[0] as string
 
 const updateFile = Object.values(import.meta.glob('../../bot-kit/updates/connect-team-lead.txt', { query: '?raw', import: 'default', eager: true }))[0] as string | undefined
+const chatUpdate = Object.values(import.meta.glob('../../bot-kit/updates/office-chat-lead.txt', { query: '?raw', import: 'default', eager: true }))[0] as string | undefined
+
+// The one inbox text: set-up steps plus the routine instruction every bot (the Lead too) pastes into its routine.
+const routine = (Object.values(import.meta.glob('../../bot-kit/office-inbox-routine.md', { query: '?raw', import: 'default', eager: true }))[0] as string | undefined) ?? ''
+const ROUTINE_LINE = 'cat /workspace/goat-office/app/bot-kit/office-inbox-routine.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/office-inbox-routine.md'
 
 const section = (md: string, from: string, to: string) => md.split(from)[1]?.split(to)[0] ?? ''
 
@@ -31,9 +36,104 @@ describe('bot kit', () => {
     expect(setupSkill).toContain('https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/')
   })
 
-  it('asks no bot to set up an office inbox routine: the office opens Grok chats instead', () => {
-    for (const b of BOTS) expect(bots[`../../bot-kit/bots/${b.id}.md`], b.id).not.toMatch(/inbox-routine\.md|GROK_WEBHOOK/)
-    expect(setupSkill).not.toMatch(/inbox-routine\.md|GROK_WEBHOOK/)
+  describe('office inbox', () => {
+    const flat = (t: string) => t.replace(/\s+/g, ' ')
+    const setUp = flat(section(routine, '## Set up', '\n## '))
+    const instruction = section(routine, '## Routine instruction', '\n## ')
+    const connect = section(setupSkill, '## Connect the team', '\n## ')
+    const checkin = connect.match(/```text\n(GOAT office check-in[\s\S]*?)```/)?.[1] ?? ''
+
+    it('points every kit text at the one routine file, never at the 4 Dec texts', () => {
+      expect(routine).not.toBe('')
+      const texts = { ...bots, setupSkill, reportSkill, updateFile: updateFile ?? '', chatUpdate: chatUpdate ?? '' }
+      for (const [name, t] of Object.entries(texts)) expect(t, name).not.toMatch(/bot-inbox-routine|lead-inbox-routine|GROK_WEBHOOK/)
+    })
+
+    it('set-up: one routine named exactly "GOAT office inbox" with a webhook trigger, reused never doubled, registered with hook.sh', () => {
+      expect(setUp).toMatch(/create a routine named exactly \*\*GOAT office inbox\*\* with a \*\*webhook\*\* trigger/)
+      expect(setUp).toMatch(/already have a routine named exactly \*\*GOAT office inbox\*\*, reuse it: replace its instruction/)
+      expect(setUp).toMatch(/never make a second one/i)
+      expect(setUp).toContain("sh /workspace/goat-office/hook.sh <office id> '<webhook url>' '<webhook key>'")
+      expect(setUp).toMatch(/won't show the key[^.]*again, make a new key[^.]*on that same routine/)
+      expect(setUp).toMatch(/URL and key go only into the `hook\.sh` arguments\. Never write them in a reply, a report/)
+      expect(setUp).toMatch(/for yourself only, never for another bot/)
+    })
+
+    it('routine instruction: reply with replyTo under your own id only', () => {
+      expect(instruction).toContain('"kind":"reply","replyTo":"<messageId>"')
+      expect(instruction).toMatch(/never report as another bot/i)
+    })
+
+    it('routine instruction: a permission card or a Mac action ends as a self-contained approveInGrok waiting', () => {
+      const rule = flat(instruction.split('\n- ').find((p) => p.includes('"approveInGrok":true')) ?? '')
+      expect(rule).toMatch(/When the job needs a permission card [^.]*or an action on the Mac, don't try it here/)
+      expect(rule).toMatch(/report `waiting` with `"approveInGrok":true` and a question that stands on its own: exactly what to send, post or run, and where/)
+      expect(rule).toMatch(/can't see this run/)
+    })
+
+    it("routine instruction: the Lead answers team messages itself, never through SendToAgent (4 Dec finding)", () => {
+      expect(instruction).toContain('Удирдагч хариулж байна:')
+      expect(flat(instruction)).toMatch(/which bot to write to in the office/)
+      expect(instruction).toMatch(/never write as that bot/)
+      const sendLines = instruction.split('\n').filter((l) => l.includes('SendToAgent'))
+      expect(sendLines.length).toBeGreaterThan(0)
+      for (const l of sendLines) expect(l).toMatch(/don't use SendToAgent/)
+    })
+
+    it('routine instruction: every report example is one the office accepts', () => {
+      const examples = [...instruction.matchAll(/report\.sh '(\{[^']*\})'/g)].map((m) => m[1].replaceAll('<your office id>', 'researcher'))
+      expect(examples.length).toBeGreaterThanOrEqual(2)
+      for (const e of examples) expect(validateReport(JSON.parse(e)).ok, e).toBe(true)
+    })
+
+    it('connect: the check-in sets up each bot\'s inbox from the routine file, and the Lead sets up its own', () => {
+      expect(checkin).toContain('"GOAT office inbox"')
+      expect(checkin).toMatch(/never make a second one/i)
+      expect(checkin).toContain(ROUTINE_LINE)
+      expect(checkin).toMatch(/webhook URL and key go only into the hook\.sh arguments/)
+      const one = section(connect, '1. **Check yourself in first**', '\n2. ')
+      expect(one).toContain('$OFFICE_URL/api/hooks')
+      expect(one).toMatch(/If `lead` is not in it[^\n]*/)
+      expect(one).toMatch(/step 3 of the check-in message/)
+    })
+
+    it('connect: a full connect leaves wired bots alone, a retry always messages, a bot still without an inbox gets a short paste-in', () => {
+      expect(section(connect, '3. **Pick the GOAT bots', '\n4. ')).toMatch(/skip every bot whose office ids are all in `wired`/)
+      expect(section(connect, '6. **Retry.**', '\n7. ')).toMatch(/even if it is in `wired`/)
+      const seven = section(connect, '7. **Wait for replies**', '\nRules:')
+      expect(seven).toContain('/api/hooks')
+      expect(seven).toContain('Inbox дутуу')
+      const paste = seven.match(/```text\n([\s\S]*?)```/)?.[1] ?? ''
+      expect(paste).toContain(ROUTINE_LINE)
+      expect(paste.trim().split('\n').length).toBeLessThanOrEqual(3)
+      expect(connect).toMatch(/never save a Grok link or an inbox for another bot/i)
+      expect(connect).toMatch(/URL and key go only into `hook\.sh` arguments/)
+    })
+
+    it('tells every bot its office messages reach its own inbox, never that the office opens its Grok chat', () => {
+      for (const b of BOTS) {
+        const md = bots[`../../bot-kit/bots/${b.id}.md`]
+        expect(md, b.id).toContain('GOAT office inbox')
+        expect(md, b.id).toContain('office-inbox-routine.md')
+        expect(md, b.id).not.toMatch(/opens your Grok chat/)
+      }
+      expect(setupSkill).not.toMatch(/Everything the member types to a bot in the office/)
+    })
+
+    it('lets your own bot set up its inbox from the same routine file', () => {
+      const own = section(reportSkill, '## Add your own bot', '\n## ')
+      expect(own).toContain(ROUTINE_LINE)
+      expect(own).toContain('hook.sh')
+    })
+
+    it('ships office-chat-lead.txt: the Connect section verbatim, and one refresh of every routine', () => {
+      expect(chatUpdate).toBeDefined()
+      expect(chatUpdate).toContain(section(setupSkill, '## Connect the team', '\n## ').trim())
+      expect(chatUpdate).toContain('replace the section under the heading "## Connect the team"')
+      expect(chatUpdate).toMatch(/also the ones already in `wired`/)
+      expect(chatUpdate).toContain('Then reply "added" and do nothing else yet.')
+      expect(chatUpdate).toContain('Never print any token, password, webhook URL or webhook key.')
+    })
   })
 
   it('copies every office script into the shared workspace, on install and on update', () => {
@@ -115,7 +215,7 @@ describe('bot kit', () => {
 
     it('pins the review fixes: success check, no other reports, role names, roster cut-off, check-in order', () => {
       for (const t of [connect, updateFile!]) {
-        expect(t).toMatch(/first line it prints is not 204 \(report\.sh\) or 200 \(grok-link\.sh\)/)
+        expect(t).toMatch(/first line it prints is not 204 \(report\.sh\) or 200 \(grok-link\.sh and hook\.sh\)/)
         expect(t).not.toContain('prints anything other than')
         expect(t).toContain('Send no other report for this check-in: no start, step or done.')
         const flat = t.replace(/\s+/g, ' ')

@@ -107,9 +107,9 @@ You don't collect any Grok links from the member. The office has a **Бүх bot-
 chat with `Багаа оффист холбо` typed in, and the member presses Enter. Then you run "Connect the team" below.
 Tell the member (in Mongolian) to press that button after step 8.
 
-Everything the member types to a bot in the office, answers and approvals included, opens that bot's Grok chat with
-the text typed in; the member presses Enter there. That needs each bot's Grok id, which each bot saves for itself
-when it checks in.
+Connecting also gives every bot, you too, its own **GOAT office inbox**, so the member talks to the bots in the office
+and the answers come back there. Only Grok's own permission cards send the member to a bot's Grok chat, which needs
+that bot's Grok id. Each bot saves both for itself when it checks in.
 
 A member's own bot is saved the same way as before: one link, by its id, once it has sent its first report.
 
@@ -126,21 +126,26 @@ sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}
 ## 8. Hand over
 
 Send the member (in Mongolian): the office link (`$OFFICE_URL`), "нэвтрэхдээ сонгосон нууц үгээ ашиглана", "оффист орж **Бүх bot-оо холбох** товчийг дараад Grok дээр Enter дарна",
-"оффист bot руу бичихэд тэр bot-ын Grok чат таны мессеж бичигдсэн нээгдэнэ, Enter дарна", and "Cloudflare
+"оффист bot руу бичихэд хариу нь оффист ирнэ; зөвхөн Grok-ийн зөвшөөрөл хэрэгтэй үед **Grok-д зөвшөөрөх** товч гарна", and "Cloudflare
 token-оо одоо устгаж болно; шинэчлэх үед шинээр үүсгэнэ". Then `unset CLOUDFLARE_API_TOKEN OFFICE_PASSWORD`.
 
 ## Connect the team
 
 Use this when the member's message is `Багаа оффист холбо` (the office button types it in) or
 `Багаа оффист холбо: <office id>` (a retry for one role, for example `Багаа оффист холбо: researcher`). It connects
-the member's GOAT bots to the office. Each bot checks in for itself. You never do it for them.
+the member's GOAT bots to the office and gives each one its own office inbox, so the member can talk to it in the
+office. Each bot checks in and sets up its inbox for itself. You never do it for them.
 
 1. **Check yourself in first**, as `lead`, with your own Grok id, the folder name in `/home/box/agent-data/agents/<id>/profile.json`:
 
 ```sh
 sh /workspace/goat-office/report.sh '{"bot":"lead","kind":"checkin"}'
 sh /workspace/goat-office/grok-link.sh lead '<your own Grok bot id>'
+. /workspace/goat-office/env; curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/hooks"; echo
 ```
+
+   The last line prints `{"wired":[...]}`: the office ids that already have their inbox. If `lead` is not in it, or
+   this is a retry for `lead`, set up your own inbox now: do step 3 of the check-in message (step 5) yourself, as `lead`.
 
 2. **Fill the business card from your memory, before you message anyone.** Read it:
 
@@ -163,8 +168,10 @@ sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}
    example `Goat Offer & Creative` plays `offer` and `creative`. A bare "Goat" prefix is not enough. Skip every other
    bot, even if it looks related. Skip yourself in the roster: `lead` counts as found, because you check yourself in
    in step 1 and never message yourself. The roster can cut off with "...and more"; use only what you can see.
-4. **Tell the member (in Mongolian) who you picked** and which of the seven roles you could not find, before you send
-   anything. Connect the bots you found anyway.
+   On `Багаа оффист холбо`, also skip every bot whose office ids are all in `wired` (step 1): it is connected already,
+   and pressing connect again leaves it alone.
+4. **Tell the member (in Mongolian) who you picked**, who you skipped as connected already, and which of the seven
+   roles you could not find, before you send anything. Connect the bots you found anyway.
 5. **Message each picked bot** with `SendToAgent`, priority on so it wakes up, one message per bot, from this chat
    (not from a routine). The message is the same for every bot and needs nothing from its Instructions:
 
@@ -174,22 +181,36 @@ GOAT office check-in. Do only this, and change nothing else.
 2. For each office id you report as (the "bot" value in your own report.sh commands, for example "bot":"researcher"; a bot with two roles has two), not the ids you hand work to, run these two commands, with <office id> and <your Grok bot id> filled in:
 sh /workspace/goat-office/report.sh '{"bot":"<office id>","kind":"checkin"}'
 sh /workspace/goat-office/grok-link.sh <office id> <your Grok bot id>
-3. Reply to me with one word: "done". If the first line it prints is not 204 (report.sh) or 200 (grok-link.sh), reply "failed: <the error>" instead. Do not start any task. Send no other report for this check-in: no start, step or done.
+3. Set up your office inbox: one routine named exactly "GOAT office inbox" with a webhook trigger. If you have it already, reuse it; never make a second one. Print the steps with this line and do its "Set up" section for the office ids from step 2:
+cat /workspace/goat-office/app/bot-kit/office-inbox-routine.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/office-inbox-routine.md
+The webhook URL and key go only into the hook.sh arguments. Never write them in a reply, a report or a file.
+4. Reply to me with one word: "done". If the first line it prints is not 204 (report.sh) or 200 (grok-link.sh and hook.sh), or you can't make the routine, reply "failed: <the error>" instead. Do not start any task. Send no other report for this check-in: no start, step or done.
 ```
 
 6. **Retry.** For `Багаа оффист холбо: <office id>`, message only the one roster bot whose name holds that role
-   (a bot that plays two roles checks in for both). Nothing else changes. Role words map to office ids: Lead→lead,
-   Coach→coach, Researcher→researcher, Offer→offer, Creative→creative, Media Buyer→media, Analyst→analyst. A retry for
-   `lead` means you check yourself in again (step 1). If you can't see that role's bot in its roster, tell the member
-   in Mongolian and give them the check-in message to paste into that bot's own Grok chat, so each bot still checks in for itself.
+   (a bot that plays two roles checks in for both), even if it is in `wired`: a retry also refreshes its inbox.
+   Nothing else changes. Role words map to office ids: Lead→lead, Coach→coach, Researcher→researcher, Offer→offer,
+   Creative→creative, Media Buyer→media, Analyst→analyst. A retry for `lead` means you check yourself in again
+   (step 1, your inbox included). If you can't see that role's bot in its roster, tell the member in Mongolian and give
+   them the check-in message to paste into that bot's own Grok chat, so each bot still checks in for itself.
 7. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
    Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. Also list which card facts you filled and which you left for the office to ask. The office shows who connected;
    the member can press the retry for the rest after 5 minutes.
+   Then run the `/api/hooks` line from step 1 again. A bot you messaged whose office id is still not in `wired` didn't
+   get its inbox (the office lists it as "Inbox дутуу"); if `lead` is missing, say why your own set-up failed. For each
+   such bot, ask the member (in Mongolian) to paste this message into that bot's own Grok chat, one bot at a time:
+
+```text
+Set up your GOAT office inbox: print the steps with this line and do its "Set up" section for each office id you report as. Reply "done", or "failed: <the error>".
+cat /workspace/goat-office/app/bot-kit/office-inbox-routine.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/office-inbox-routine.md
+```
 
 Rules:
 
 - Never message bots other than the picked GOAT bots, and never send anything outside the team.
-- Never report for another bot and never save a Grok link for another bot. Each bot checks in for itself.
+- Never report for another bot and never save a Grok link or an inbox for another bot. Each bot checks in for itself.
+- The webhook URL and key go only into `hook.sh` arguments. Never print them, and never put them in a report, a file
+  or memory.
 - Never guess an id. A bot that can't find its own Grok id says "not found".
 
 ## Update ("оффисоо шинэчил")

@@ -53,7 +53,7 @@ A step forward:
 {"bot": "creative", "kind": "step", "task": "hooks-3", "text": "Хоёр дахь hook", "step": "2/4"}
 ```
 
-You need the member to decide. End your run after sending this; the answer comes back through the Lead:
+You need the member to decide. End your run after sending this; the answer comes back as a new message to you:
 
 ```json
 {"bot": "offer", "kind": "waiting", "task": "bundle-1", "text": "Bundle-ийн үнийг аль хувилбараар тавих вэ?", "question": {"id": "bundle-1-price", "options": ["A хувилбар", "B хувилбар", "Одоохондоо үгүй"]}}
@@ -107,6 +107,7 @@ The office has room for 24 bots. A new bot joins by reporting; nobody sets it up
 ```
 
 3. Only after that first report (the office refuses a link for a bot it has not seen), save its Grok link so talking to it in the office opens its Grok chat: `sh /workspace/goat-office/grok-link.sh <bot id> '<grok link>'` (it must print `200`).
+4. For office chat, give it its own inbox. In the bot's own Grok chat, ask it to print the steps with `cat /workspace/goat-office/app/bot-kit/office-inbox-routine.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/office-inbox-routine.md` and do the "Set up" section for its id. It reuses its "GOAT office inbox" routine if it has one and registers it with `hook.sh` (it must print `200`). After that, talking to it in the office stays in the office.
 
 If the office already has 24 bots, the first report is refused with `409`. Tell the member.
 

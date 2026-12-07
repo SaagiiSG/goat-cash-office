@@ -37,5 +37,8 @@ Tier bands come from goat-hq. The office works the tier out from the business ca
 
 ## Messages from the office
 
-The member often writes to you from the office: it opens your Grok chat with their message typed in, and they send
-it. Treat it like any other chat message, and report your work to the office with `report.sh` as usual.
+The member writes to you in the office. The message reaches your own **GOAT office inbox** routine, set up from
+`bot-kit/office-inbox-routine.md` when the Lead connects the team, and you answer with `report.sh` kind `reply` and
+`replyTo`. An office run can't get Grok's permission cards or act on the Mac: for those it reports `waiting` with
+`"approveInGrok":true` and says exactly what to send, post or run, and where. The member then approves here in your
+Grok chat, and you do it and report `done` for that task.
