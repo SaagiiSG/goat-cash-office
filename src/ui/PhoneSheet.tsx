@@ -4,7 +4,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
-import { connectRoles, counts } from '@/state/derive'
+import { connectRoles, counts, talkInGrok } from '@/state/derive'
 import { Roster } from './ar/RosterRail'
 import { WaitingStack } from './ar/WaitingStack'
 import { Composer } from './Composer'
@@ -77,7 +77,7 @@ export function PhoneSheet({ snapshot, now, heightPx, active, onOpenBot, onOpenT
         </Tabs>
       )}
       <div className="border-t border-border p-2">
-        <Composer placeholder={mn.composer.placeholder} bots={snapshot.bots} onSend={onSend} />
+        <Composer placeholder={mn.composer.placeholder(!!talkInGrok(snapshot, 'team'))} bots={snapshot.bots} onSend={onSend} />
       </div>
     </div>
   )

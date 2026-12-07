@@ -13,6 +13,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { OfficeUI } from '@/ui/OfficeUI'
 import { renderMarkdown } from '@/ui/markdown'
 import { grokPromptUrl } from '@/ui/grokLink'
+import { mn } from '@/i18n/mn'
 import { emptySnapshot } from '@/state/reducer'
 import type { OfficeApi } from '@/state/useOffice'
 import type { OfficeSceneProps } from '@/scene/OfficeScene'
@@ -35,10 +36,10 @@ vi.mock('@/scene/OfficeScene', () => ({
 
 const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true }
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'offer', title: 'Bundle', status: 'active', startedAt: 0, updatedAt: 0, ...over })
-// Every bot inside and connected (reported, Grok id saved), so the connect step stays out of these tests.
+// Every bot inside and connected (reported, Grok id saved, office inbox set), so the connect step stays out of these tests.
 const withBots = (s: Snapshot, over: Partial<Record<BotState['id'], Partial<BotState>>>): Snapshot => ({
   ...s,
-  bots: s.bots.map((b) => ({ ...b, arrived: true, reported: true, grokId: `g-${b.id}`, ...(over[b.id] ?? {}) })),
+  bots: s.bots.map((b) => ({ ...b, arrived: true, reported: true, grokId: `g-${b.id}`, inbox: true, ...(over[b.id] ?? {}) })),
 })
 const fakeApi = (over: Partial<OfficeApi> = {}): OfficeApi => ({
   snapshot: emptySnapshot(),
@@ -189,11 +190,11 @@ describe('OfficeUI', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  it("opens the bot's own Grok chat with the message typed in, once the office has its Grok link", async () => {
+  it("opens the Lead's own Grok chat with a team message typed in, when the Lead has a Grok link but no office inbox", async () => {
     const send = vi.fn(async () => {})
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: 'a3305028' } }) })} />)
-    await userEvent.type(screen.getByPlaceholderText(/Багтаа бичих/), 'hello{Enter}')
+    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: 'a3305028', inbox: false } }) })} />)
+    await userEvent.type(screen.getByPlaceholderText('Багтаа бичих… @ ботоо сонгоно, Grok дээр нээгдэнэ'), 'hello{Enter}')
     expect(send).not.toHaveBeenCalled()
     const url = new URL(open.mock.calls[0][0] as string)
     expect(url.searchParams.get('id')).toBe('a3305028')
@@ -201,9 +202,9 @@ describe('OfficeUI', () => {
     expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
   })
 
-  it("answers a waiting question in that bot's Grok chat, together with the question it asked", async () => {
+  it("answers a waiting question in the Grok chat of a bot without an inbox, together with the question it asked", async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] } })] }, { offer: { status: 'waiting', grokId: '2ad8d2db' } })
+    const snap = withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ status: 'waiting', question: { id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] } })] }, { offer: { status: 'waiting', grokId: '2ad8d2db', inbox: false } })
     render(<OfficeUI api={fakeApi({ snapshot: snap })} />)
     await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
     await userEvent.click(screen.getByRole('button', { name: 'B' }))
@@ -219,7 +220,7 @@ describe('OfficeUI', () => {
       task({ id: 't-m', bot: 'media', status: 'waiting', question: { id: 'shared-price', text: 'Төсвийг нэмэх үү?' } }),
       task({ id: 'offer:t-m', bot: 'offer', status: 'waiting', question: { id: 'shared-price', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] } }),
     ]
-    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done', tasks }, { media: { status: 'waiting' }, offer: { status: 'waiting', grokId: '2ad8d2db' } }) })} />)
+    render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done', tasks }, { media: { status: 'waiting' }, offer: { status: 'waiting', grokId: '2ad8d2db', inbox: false } }) })} />)
     await userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
     await userEvent.click(screen.getByRole('button', { name: 'B' }))
     const text = new URL(open.mock.calls[0][0] as string).searchParams.get('text')
@@ -241,12 +242,81 @@ describe('OfficeUI', () => {
     expect(screen.getByPlaceholderText(/Багтаа бичих/)).toBeInTheDocument()
   })
 
-  it("still sends through the office chat for a bot with no Grok link, and opens the Lead's panel", async () => {
+  it("still sends through the office chat for a bot with neither an inbox nor a Grok link, and opens the Lead's panel", async () => {
     const send = vi.fn(async () => {})
-    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: undefined } }) })} />)
+    render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: undefined, inbox: false } }) })} />)
     await userEvent.type(screen.getByPlaceholderText(/Багтаа бичих/), 'hello{Enter}')
     expect(send.mock.calls[0].slice(0, 2)).toEqual(['team', 'hello'])
     expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
+  })
+
+  describe('a bot with an office inbox', () => {
+    const coachPanel = async () => userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Дасгалжуулагч/ }))
+
+    it('gets messages from its panel through the office, never Grok, and says the answer comes here', async () => {
+      const send = vi.fn(async () => {})
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { coach: { grokId: 'c01d69c1', inbox: true } }) })} />)
+      await coachPanel()
+      await userEvent.type(screen.getByPlaceholderText('Дасгалжуулагч-д бичих… хариу энд ирнэ'), 'hi{Enter}')
+      expect(send).toHaveBeenCalledWith('coach', 'hi', undefined)
+      expect(open).not.toHaveBeenCalled()
+    })
+
+    it("opens Grok from its panel when it has a Grok link but no inbox, and says so", async () => {
+      const send = vi.fn(async () => {})
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { coach: { grokId: 'c01d69c1', inbox: false } }) })} />)
+      await coachPanel()
+      await userEvent.type(screen.getByPlaceholderText('Дасгалжуулагч-д бичих… Grok дээр нээгдэнэ'), 'hi{Enter}')
+      expect(send).not.toHaveBeenCalled()
+      expect(open).toHaveBeenCalledWith(grokPromptUrl('c01d69c1', 'hi'), '_blank', 'noopener')
+    })
+
+    it("takes team messages through the Lead's inbox, and the team box says the answer comes here", async () => {
+      const send = vi.fn(async () => {})
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      render(<OfficeUI api={fakeApi({ send, snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, { lead: { grokId: 'a3305028', inbox: true } }) })} />)
+      await userEvent.type(screen.getByPlaceholderText('Багтаа бичих… @ ботоо сонгоно, хариу энд ирнэ'), 'hello{Enter}')
+      expect(send).toHaveBeenCalledWith('team', 'hello', undefined)
+      expect(open).not.toHaveBeenCalled()
+      expect(screen.getByRole('region', { name: 'Удирдагч' })).toBeInTheDocument()
+    })
+
+    const asking = (question: NonNullable<Task['question']>) =>
+      withBots({ ...emptySnapshot(), onboarding: 'done', tasks: [task({ id: 't-q', status: 'waiting', question })] }, { offer: { status: 'waiting', grokId: '2ad8d2db', inbox: true } })
+    const offerPanel = async () => userEvent.click(within(screen.getByRole('region', { name: 'Хүлээж байна' })).getByRole('button', { name: /Offer/ }))
+
+    it('takes a question answered with an option button through the office, with the question id', async () => {
+      const send = vi.fn(async () => {})
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      render(<OfficeUI api={fakeApi({ send, snapshot: asking({ id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] }) })} />)
+      await offerPanel()
+      await userEvent.click(screen.getByRole('button', { name: 'B' }))
+      expect(send).toHaveBeenCalledWith('offer', 'B', 'q-1')
+      expect(open).not.toHaveBeenCalled()
+    })
+
+    it("takes a question answered in the card's text box through the office, with the question id", async () => {
+      const send = vi.fn(async () => {})
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      render(<OfficeUI api={fakeApi({ send, snapshot: asking({ id: 'q-1', text: 'Үнийг өөрчлөх үү?', options: ['A', 'B'] }) })} />)
+      await offerPanel()
+      await userEvent.type(screen.getByRole('textbox', { name: 'Хариугаа бичих…' }), '20% хямдрал{Enter}')
+      expect(send).toHaveBeenCalledWith('offer', '20% хямдрал', 'q-1')
+      expect(open).not.toHaveBeenCalled()
+    })
+
+    it('still sends a permission card to Grok with the approval typed in, and offers no office answer', async () => {
+      const send = vi.fn(async () => {})
+      render(<OfficeUI api={fakeApi({ send, snapshot: asking({ id: 'q-dm', text: 'Odko-д DM илгээх үү?', approveInGrok: true }) })} />)
+      await offerPanel()
+      const link = screen.getByRole('link', { name: 'Grok-д зөвшөөрөх' })
+      expect(link).toHaveAttribute('href', grokPromptUrl('2ad8d2db', mn.now.grokApproval('Odko-д DM илгээх үү?', 't-q')))
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(screen.queryByRole('textbox', { name: 'Хариугаа бичих…' })).toBeNull()
+      expect(send).not.toHaveBeenCalled()
+    })
   })
 
   describe('roster rail', () => {

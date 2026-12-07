@@ -198,7 +198,7 @@ export class Office extends DurableObject<Env> {
     const card = this.card()
     return {
       version: OFFICE_VERSION,
-      bots: this.sql.exec('SELECT * FROM bots ORDER BY created_at, id').toArray().map((r) => this.withGrok(toBot(r))).sort((a, b) => builtInRank(a.id) - builtInRank(b.id)),
+      bots: this.sql.exec('SELECT * FROM bots ORDER BY created_at, id').toArray().map((r) => this.withLinks(toBot(r))).sort((a, b) => builtInRank(a.id) - builtInRank(b.id)),
       tasks: [
         ...this.sql.exec("SELECT * FROM tasks WHERE status != 'done' ORDER BY updated_at DESC").toArray(),
         ...this.sql.exec("SELECT * FROM tasks WHERE status = 'done' ORDER BY updated_at DESC LIMIT 100").toArray(),
@@ -218,12 +218,14 @@ export class Office extends DurableObject<Env> {
   }
 
   private bot(id: string): BotState {
-    return this.withGrok(toBot(this.sql.exec('SELECT * FROM bots WHERE id = ?', id).toArray()[0]))
+    return this.withLinks(toBot(this.sql.exec('SELECT * FROM bots WHERE id = ?', id).toArray()[0]))
   }
 
-  private withGrok(b: BotState): BotState {
+  private withLinks(b: BotState): BotState {
     const grokId = this.kv(`grok:${b.id}`)
-    return grokId ? { ...b, grokId } : b
+    // Only whether office chat reaches the bot leaves the worker, never a hook's url or key.
+    const inbox = !!this.kv(`hook:${b.id}`) || (b.id === 'lead' && !!this.env.GROK_WEBHOOK_URL)
+    return { ...b, ...(grokId ? { grokId } : {}), inbox }
   }
 
   // ---------- writes ----------
@@ -432,6 +434,7 @@ export class Office extends DurableObject<Env> {
     if (typeof b.url !== 'string' || !b.url.startsWith('https://') || b.url.length > 500) return Response.json({ error: 'url must be an https URL' }, { status: 400 })
     if (!str(b.key, 300) || !b.key) return Response.json({ error: 'key must be 1 to 300 characters' }, { status: 400 })
     this.setKv(`hook:${b.bot}`, JSON.stringify({ url: b.url, key: b.key } satisfies Hook))
+    this.broadcast({ type: 'bot', bot: this.bot(b.bot) }) // the open office starts talking through the inbox at once
     return Response.json({ wired: this.botIds().filter((id) => this.hook(id)) })
   }
 

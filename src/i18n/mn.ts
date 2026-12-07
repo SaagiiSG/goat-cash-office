@@ -41,14 +41,15 @@ export const mn = {
   },
   chat: {
     back: 'Ажлууд',
-    placeholder: (name: string) => `${name}-д бичих… Grok дээр нээгдэнэ`,
+    // `inGrok`: the message opens the bot's Grok chat (it has no office inbox); otherwise the answer comes to the panel.
+    placeholder: (name: string, inGrok: boolean) => `${name}-д бичих… ${inGrok ? 'Grok дээр нээгдэнэ' : 'хариу энд ирнэ'}`,
     failed: 'Илгээж чадсангүй',
     retry: 'Дахин илгээх',
     empty: (name: string) => `${name}-д юу хийлгэхээ бичээрэй.`,
     reading: 'уншиж байна…',
     you: 'Та',
   },
-  composer: { placeholder: 'Багтаа бичих… @ ботоо сонгоно, Grok дээр нээгдэнэ', send: 'Илгээх' },
+  composer: { placeholder: (inGrok: boolean) => `Багтаа бичих… @ ботоо сонгоно, ${inGrok ? 'Grok дээр нээгдэнэ' : 'хариу энд ирнэ'}`, send: 'Илгээх' },
   search: { button: 'Хайх', placeholder: 'Бот, ажил, үр дүн хайх…', bots: 'Баг', tasks: 'Ажлууд', actions: 'Үйлдэл', empty: 'Олдсонгүй.' },
   film: { on: 'Кино горим 9:16', off: 'Кино горимоос гарах' },
   seat: { back: 'Буцах' },
@@ -97,6 +98,8 @@ export const mn = {
     count: (n: number, total: number) => `${n}/${total} холбогдсон`,
     connected: 'Холбогдсон',
     pending: 'Хүлээж байна',
+    // Reported and linked, but office chat can't reach it yet: its "GOAT office inbox" routine isn't registered.
+    noInbox: 'Inbox дутуу',
     retry: 'Дахин оролдох',
     retryLabel: (name: string) => `Дахин оролдох: ${name}`,
   },

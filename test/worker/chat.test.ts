@@ -118,6 +118,44 @@ describe('a bot with its own inbox webhook', () => {
     const res = await exports.default.fetch('https://office.test/api/hooks', { method: 'PUT', body: JSON.stringify({ bot: 'coach', url: 'https://x.test', key: 'k' }) })
     expect(res.status).toBe(401)
   })
+
+  it('shows on the bot as inbox: true, live and in the snapshot, never with its url or key', async () => {
+    const res = await stub().fetch('https://office/live', { headers: { upgrade: 'websocket' } })
+    const ws = res.webSocket!
+    ws.accept()
+    const got: string[] = []
+    ws.addEventListener('message', (e) => void got.push(e.data as string))
+    await call('/hooks', 'PUT', { bot: 'coach', url: 'https://grok.test/coach-inbox', key: 'coach-secret-key' }, 'bot')
+    const bot = () => got.map((d) => JSON.parse(d) as LiveEvent).find((e) => e.type === 'bot')
+    const end = Date.now() + 2000
+    while (!bot() && Date.now() < end) await new Promise((r) => setTimeout(r, 10))
+    ws.close()
+    expect(bot()).toMatchObject({ bot: { id: 'coach', inbox: true } })
+    const snapshot = await runInDurableObject(stub(), (o: Office) => o.snapshot())
+    expect(snapshot.bots.find((b) => b.id === 'coach')?.inbox).toBe(true)
+    for (const sent of [JSON.stringify(snapshot), ...got]) {
+      expect(sent).not.toContain('coach-inbox')
+      expect(sent).not.toContain('coach-secret-key')
+    }
+  })
+
+  it("counts the Lead's webhook secret as the Lead's inbox, and as no other bot's", async () => {
+    const bots = async () => (await runInDurableObject(stub(), (o: Office) => o.snapshot())).bots
+    expect((await bots()).find((b) => b.id === 'lead')?.inbox).toBe(true)
+    expect((await bots()).find((b) => b.id === 'analyst')?.inbox).toBe(false)
+    // an office set up after 5 Dec has no secret: its Lead needs its own hook like everyone else
+    const secrets = (o: Office) => (o as unknown as { env: { GROK_WEBHOOK_URL?: string } }).env
+    const url = await runInDurableObject(stub(), (o: Office) => {
+      const v = secrets(o).GROK_WEBHOOK_URL
+      delete secrets(o).GROK_WEBHOOK_URL
+      return v
+    })
+    try {
+      expect((await bots()).find((b) => b.id === 'lead')?.inbox).toBe(false)
+    } finally {
+      await runInDurableObject(stub(), (o: Office) => void (secrets(o).GROK_WEBHOOK_URL = url))
+    }
+  })
 })
 
 describe("a bot's Grok link", () => {

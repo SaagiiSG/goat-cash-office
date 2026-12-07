@@ -40,10 +40,16 @@ export function teamsOf(bots: BotState[]): Team[] {
   return [...teams.values()].sort((a, b) => rank(a) - rank(b)) // stable, so new teams keep snapshot order
 }
 
-/** The GOAT roles still in the office; one is connected once it has reported itself and the office holds its Grok id. */
+/** The GOAT roles still in the office; one is connected once it has reported itself and the office holds its Grok id and its inbox. */
 export function connectRoles(s: Snapshot): { id: BotId; connected: boolean }[] {
   return BUILT_IN.flatMap(({ id }) => {
     const b = s.bots.find((x) => x.id === id)
-    return b ? [{ id, connected: b.reported && !!b.grokId }] : []
+    return b ? [{ id, connected: b.reported && !!b.grokId && !!b.inbox }] : []
   })
+}
+
+/** The Grok id whose chat opens when the member talks to `b` (the team means the Lead): only a bot without an office inbox has one. */
+export function talkInGrok(s: Snapshot, b: BotId | 'team'): string | undefined {
+  const bot = s.bots.find((x) => x.id === (b === 'team' ? 'lead' : b))
+  return bot?.inbox ? undefined : bot?.grokId
 }

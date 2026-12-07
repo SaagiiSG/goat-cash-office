@@ -60,6 +60,8 @@ export interface BotState {
   reported: boolean
   /** The bot's id in Grok, for the "open in Grok" link. */
   grokId?: string
+  /** True when office chat reaches this bot (its own inbox webhook; for the Lead also the old webhook secret). Never the url or key. */
+  inbox?: boolean
 }
 
 export interface Card {

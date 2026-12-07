@@ -7,12 +7,14 @@ import type { OfficeApi } from '@/state/useOffice'
 import { OfficeUI } from '@/ui/OfficeUI'
 
 // Dev-only: the full interface over a simulated day, no login. Open /?ui (add &login to see the login screen, &seat=<room id> to start seated,
-// &bots=N for N bots in all, as in OfficePreview; &connect=0|4|retry|nolead for the connect step: none connected, 4 of 7,
-// 4 of 7 with the retry showing, or an older office whose Lead has no Grok id).
+// &bots=N for N bots in all, as in OfficePreview; &connect=0|4|retry|nolead|inbox for the connect step: none connected, 4 of 7,
+// 4 of 7 with the retry showing, an older office whose Lead has no Grok id, or all in but the Creative missing its inbox).
+// Connected bots have an inbox, so talking goes through the office; &grok=<bot id> takes one bot's inbox away (it talks in Grok).
 export function UiPreview() {
   const params = new URLSearchParams(location.search)
   const connect = params.get('connect')
-  const connected = (id: string) => connect === null || ((connect === '4' || connect === 'retry') && ['lead', 'coach', 'researcher', 'offer'].includes(id))
+  const connected = (id: string) => connect === null || connect === 'inbox' || ((connect === '4' || connect === 'retry') && ['lead', 'coach', 'researcher', 'offer'].includes(id))
+  const noInbox = (id: string) => (connect === 'inbox' && id === 'creative') || params.get('grok') === id
   const [snapshot, setSnapshot] = useState<Snapshot>(() => {
     const s = emptySnapshot()
     const extra = Math.min(MAX_BOTS, Math.max(8, Number(params.get('bots')) || 8)) - 8
@@ -25,6 +27,7 @@ export function UiPreview() {
         updatedAt: Date.now(),
         reported: b.reported || connected(b.id),
         grokId: connected(b.id) || (b.id === 'lead' && connect !== 'nolead') ? `demo-${b.id}` : undefined,
+        inbox: connected(b.id) && !noInbox(b.id),
       })),
       connectStartedAt: connect === 'retry' ? Date.now() - 360_000 : undefined,
       card: params.has('onboarding') ? { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол' } : { sell: 'Арьсан цүнх', channel: 'FB/IG хуудас', country: 'Монгол', revenueUsd: 4200, goal: 'Сард 30 захиалга', customer: '25-35 насны ээжүүд' },
@@ -35,9 +38,13 @@ export function UiPreview() {
     const t0 = Date.now() - 30_000
     const speed = Number(params.get('speed') ?? 20)
     if (params.has('onboarding') || params.has('connect')) return
-    // A report never drops a saved Grok id in the real office, so the simulated day keeps them (and the team stays connected).
-    const keepGrokId = (s: Snapshot, e: LiveEvent): LiveEvent => (e.type === 'bot' ? { ...e, bot: { ...e.bot, grokId: s.bots.find((b) => b.id === e.bot.id)?.grokId } } : e)
-    const timers = simulateDay(5).map((step) => window.setTimeout(() => setSnapshot((s) => applyEvent(s, keepGrokId(s, shiftEvent(step.event, t0)))), step.atMs / speed))
+    // A report never drops a saved Grok id or inbox in the real office, so the simulated day keeps them (and the team stays connected).
+    const keepLinks = (s: Snapshot, e: LiveEvent): LiveEvent => {
+      if (e.type !== 'bot') return e
+      const b = s.bots.find((x) => x.id === e.bot.id)
+      return { ...e, bot: { ...e.bot, grokId: b?.grokId, inbox: b?.inbox } }
+    }
+    const timers = simulateDay(5).map((step) => window.setTimeout(() => setSnapshot((s) => applyEvent(s, keepLinks(s, shiftEvent(step.event, t0)))), step.atMs / speed))
     return () => timers.forEach(clearTimeout)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const api = useMemo<OfficeApi>(

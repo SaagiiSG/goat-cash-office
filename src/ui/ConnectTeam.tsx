@@ -87,7 +87,8 @@ export function ConnectTeam({ snapshot, onStart }: { snapshot: Snapshot; onStart
           </p>
           <ul className="mt-2 space-y-1">
             {roles.map(({ id, connected }) => {
-              const name = botInfo(id, snapshot.bots.find((b) => b.id === id)).nameMn
+              const bot = snapshot.bots.find((b) => b.id === id)
+              const name = botInfo(id, bot).nameMn
               return (
                 <li key={id} className="flex min-h-9 items-center gap-2.5">
                   <BotAvatar id={id} size="sm" className={cn(connected ? 'ring-status-live' : 'opacity-50')} />
@@ -103,7 +104,7 @@ export function ConnectTeam({ snapshot, onStart }: { snapshot: Snapshot; onStart
                       {mn.connect.retry}
                     </Button>
                   ) : (
-                    <span className="text-xs text-muted-foreground">{mn.connect.pending}</span>
+                    <span className="text-xs text-muted-foreground">{bot?.reported && bot.grokId ? mn.connect.noInbox : mn.connect.pending}</span>
                   )}
                 </li>
               )

@@ -16,14 +16,14 @@ const LEAD = 'a3305028'
 const FULL: Card = { sell: 'a', channel: 'b', country: 'c', revenueUsd: 1, adSpendUsd: 1, problem: 'd', goal: 'e', customer: 'f' }
 const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true, grokId: 'g-sales' }
 
-/** Every built-in present; `connected` ones have reported and hold a Grok id. The Lead holds `leadGrokId` either way (null: none). */
+/** Every built-in present; `connected` ones have reported and hold a Grok id and an inbox. The Lead holds `leadGrokId` either way (null: none). */
 const office = (connected: string[], over: Partial<Snapshot> = {}, leadGrokId: string | null = LEAD): Snapshot => {
   const s = emptySnapshot()
   return {
     ...s,
     onboarding: 'done',
     card: FULL,
-    bots: s.bots.map((b) => ({ ...b, arrived: true, reported: connected.includes(b.id), grokId: b.id === 'lead' ? (leadGrokId ?? undefined) : connected.includes(b.id) ? `g-${b.id}` : undefined })),
+    bots: s.bots.map((b) => ({ ...b, arrived: true, reported: connected.includes(b.id), grokId: b.id === 'lead' ? (leadGrokId ?? undefined) : connected.includes(b.id) ? `g-${b.id}` : undefined, inbox: connected.includes(b.id) })),
     ...over,
   }
 }
@@ -67,11 +67,13 @@ describe('connectRoles', () => {
     expect(connectRoles({ ...s, bots: s.bots.filter((b) => b.id !== 'coach') }).map((r) => r.id)).toEqual(ALL.filter((id) => id !== 'coach'))
   })
 
-  it('counts a role connected only when it has reported and the office holds its Grok id', () => {
+  it('counts a role connected only when it has reported and the office holds its Grok id and its inbox', () => {
     const s = office(['lead'])
-    const bots = s.bots.map((b) => (b.id === 'researcher' ? { ...b, reported: true } : b.id === 'offer' ? { ...b, grokId: 'g-offer' } : b))
+    const bots = s.bots.map((b) =>
+      b.id === 'researcher' ? { ...b, reported: true, inbox: true } : b.id === 'offer' ? { ...b, grokId: 'g-offer', inbox: true } : b.id === 'creative' ? { ...b, reported: true, grokId: 'g-creative' } : b,
+    )
     const connected = Object.fromEntries(connectRoles({ ...s, bots }).map((r) => [r.id, r.connected]))
-    expect(connected).toMatchObject({ lead: true, researcher: false, offer: false, coach: false })
+    expect(connected).toMatchObject({ lead: true, researcher: false, offer: false, creative: false, coach: false })
   })
 })
 
@@ -82,6 +84,14 @@ describe('ConnectTeam', () => {
     expect(rows()).toHaveLength(7)
     for (const name of ['Удирдагч', 'Дасгалжуулагч', 'Судлаач', 'Offer']) expect(within(rowOf(name)).getByText('Холбогдсон')).toBeInTheDocument()
     for (const name of ['Креатив', 'Зар байршуулагч', 'Шинжээч']) expect(within(rowOf(name)).getByText('Хүлээж байна')).toBeInTheDocument()
+  })
+
+  it('shows a role that reported and has its Grok id but no inbox as missing its inbox', () => {
+    const s = office(FOUR)
+    render(<ConnectTeam snapshot={{ ...s, bots: s.bots.map((b) => (b.id === 'creative' ? { ...b, reported: true, grokId: 'g-creative' } : b)) }} onStart={vi.fn(async () => {})} />)
+    expect(screen.getByRole('status')).toHaveTextContent('4/7 холбогдсон')
+    expect(within(rowOf('Креатив')).getByText('Inbox дутуу')).toBeInTheDocument()
+    expect(within(rowOf('Шинжээч')).getByText('Хүлээж байна')).toBeInTheDocument()
   })
 
   it('counts over the roles still in the office', () => {

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
-import { displayStatus } from '@/state/derive'
+import { displayStatus, talkInGrok } from '@/state/derive'
 import { BotAvatar } from './BotAvatar'
 import { Composer } from './Composer'
 import { grokPromptUrl } from './grokLink'
@@ -19,7 +19,7 @@ export interface BotPanelProps {
   now: number
   /** The layout's team → wing room; "Багтай суух" shows only when the bot's team has a wing. */
   roomOfTeam: Record<string, string>
-  /** Opens the bot's Grok chat with the text typed in (an answer carries its question id). */
+  /** Talks to the bot: through its office inbox, or its Grok chat if it has none (an answer carries its question id). */
   onTalk: (bot: BotId, text: string, questionId?: string) => void
   onSit: (roomId: string) => void
   /** Left out while a simulation runs: a simulated bot's id may be a real bot's, and removing deletes it for real. */
@@ -125,7 +125,7 @@ function RemoveButton({ name, onConfirm }: { name: string; onConfirm: () => void
   )
 }
 
-/** One bot, opened (spec §9): who it is, what it's on, its question, its thread of steps and messages, and talking to it in Grok. */
+/** One bot, opened (spec §9): who it is, what it's on, its question, its thread of steps and messages, and talking to it. */
 export function BotPanel({ snapshot, bot, now, roomOfTeam, onTalk, onSit, onRemove, onRetry, onClose }: BotPanelProps) {
   const state = snapshot.bots.find((b) => b.id === bot)
   const info = botInfo(bot, state)
@@ -230,7 +230,7 @@ export function BotPanel({ snapshot, bot, now, roomOfTeam, onTalk, onSit, onRemo
         </div>
       </ScrollArea>
       <div className="border-t border-border p-2">
-        <Composer placeholder={mn.chat.placeholder(info.nameMn)} bot={bot} onSend={(b, text) => onTalk(b as BotId, text)} autoFocus />
+        <Composer placeholder={mn.chat.placeholder(info.nameMn, !!talkInGrok(snapshot, bot))} bot={bot} onSend={(b, text) => onTalk(b as BotId, text)} autoFocus />
       </div>
     </section>
   )

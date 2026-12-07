@@ -14,7 +14,7 @@ import { useLayout } from '@/scene/building/useLayout'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
-import { connectRoles, counts } from '@/state/derive'
+import { connectRoles, counts, talkInGrok } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
 import { DoneTray } from './ar/DoneTray'
 import { RAIL_EDGE, RosterRail } from './ar/RosterRail'
@@ -119,10 +119,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
     setChatBot((cur) => (cur === id ? null : id))
     setReader(null)
   }, [])
-  // Talking happens in Grok: the bot's own chat opens with the text typed in, so every Grok tool and approval works
-  // there, and the bot's reports show here. A bot without a saved Grok link still gets the old office chat.
+  // Talking happens in the office: a bot with an inbox (the team: the Lead's) gets the message there and answers in its
+  // panel thread. Grok opens only for a bot without an inbox that has a Grok link, with the text typed in; a bot with
+  // neither still gets the office chat. Permission cards open Grok from the question card itself.
   const talk = useCallback((b: BotId | 'team', t: string, questionId?: string) => {
-    const grokId = snapshot?.bots.find((x) => x.id === (b === 'team' ? 'lead' : b))?.grokId
+    const grokId = snapshot && talkInGrok(snapshot, b)
     if (!grokId) return void api.send(b, t, questionId)
     // bots pick their own question ids, so two bots on a shared task can pick the same one
     const question = questionId ? snapshot?.tasks.find((x) => x.bot === b && x.question?.id === questionId)?.question?.text : undefined
@@ -277,7 +278,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
             </aside>
           )}
           <div className={cn('dark glass absolute bottom-10 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', fade)}>
-            <Composer placeholder={mn.composer.placeholder} bots={snapshot.bots} onSend={sendAndOpen} />
+            <Composer placeholder={mn.composer.placeholder(!!talkInGrok(snapshot, 'team'))} bots={snapshot.bots} onSend={sendAndOpen} />
           </div>
           <DoneTray snapshot={snapshot} now={now} onOpen={setReader} className={cn('absolute bottom-0 left-1/2 z-10 -translate-x-1/2 transition-opacity duration-200', fade)} />
         </>
