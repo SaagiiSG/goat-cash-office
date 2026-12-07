@@ -24,7 +24,7 @@ Do this for yourself only, never for another bot.
 
 You receive JSON from the member's GOAT office.
 
-**`"type": "chat"`**: the member wrote to you in the office. Fields: `to` (your office id, or `team`), `text`,
+**`"type": "chat"`**: the member wrote to you in the office. Fields: `to` (your office id, or `team`, which only ever reaches the Lead), `text`,
 `messageId`, and `replyTo` when the member is answering a question you asked (it holds that question's id).
 
 - Treat it exactly as if the member typed it in your Grok chat. Do what they ask with your usual tools, skills and
@@ -43,7 +43,7 @@ You receive JSON from the member's GOAT office.
   approves in your main Grok chat, which can't see this run, so that question is all it gets:
   `sh /workspace/goat-office/report.sh '{"bot":"<your office id>","kind":"waiting","task":"<task id>","text":"<exactly what to send, post or run, and where>","approveInGrok":true}'`
 
-Only the Lead gets these:
+**Lead only: skip this block if you are not the Lead.**
 
 - `to` is `team`: answer it yourself, as `lead`. You can't pass a message to another bot from this run, so don't use SendToAgent.
   If it really is a teammate's job, start your answer with "Удирдагч хариулж байна:" and tell the member which bot to

@@ -85,7 +85,7 @@ describe('a bot with its own inbox webhook', () => {
     const res = await call('/hooks', 'PUT', { bot: 'researcher', url: 'https://grok.test/researcher', key: 'researcher-key' }, 'bot')
     expect(res.status).toBe(200)
     const list = await (await call('/hooks', 'GET', undefined)).json()
-    expect(list).toEqual({ wired: ['researcher'] })
+    expect(list).toMatchObject({ wired: ['researcher'] })
     expect(JSON.stringify(list)).not.toContain('researcher-key')
   })
 
@@ -104,6 +104,24 @@ describe('a bot with its own inbox webhook', () => {
     const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
     await call('/chat', 'POST', { bot: 'analyst', text: 'ROAS?' })
     expect(String(spy.mock.calls[0][0])).toBe('https://grok.test/hook')
+  })
+
+  it('tells the Lead which bots are fully connected (reported, Grok id, inbox), never with a url or key', async () => {
+    await call('/report', 'POST', { bot: 'creative', kind: 'checkin' }, 'bot')
+    await call('/grok-links', 'PUT', { bot: 'creative', link: 'c0ffee01' }, 'bot')
+    await call('/hooks', 'PUT', { bot: 'creative', url: 'https://grok.test/creative-inbox', key: 'creative-key' }, 'bot')
+    await call('/hooks', 'PUT', { bot: 'analyst', url: 'https://grok.test/analyst-inbox', key: 'analyst-key' }, 'bot')
+    try {
+      const res = await call('/hooks', 'GET', undefined, 'bot')
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { wired: string[]; connected: string[] }
+      expect(body.wired).toEqual(expect.arrayContaining(['creative', 'analyst']))
+      expect(body.connected).toContain('creative')
+      expect(body.connected).not.toContain('analyst') // an inbox but no Grok id is not connected
+      for (const s of ['creative-inbox', 'creative-key', 'analyst-inbox', 'analyst-key']) expect(JSON.stringify(body)).not.toContain(s)
+    } finally {
+      await runInDurableObject(stub(), (o: Office) => void o.ctx.storage.sql.exec("DELETE FROM kv WHERE key IN ('hook:creative', 'hook:analyst', 'grok:creative')"))
+    }
   })
 
   it.each([

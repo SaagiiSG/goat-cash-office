@@ -60,6 +60,11 @@ describe('bot kit', () => {
       expect(setUp).toMatch(/for yourself only, never for another bot/)
     })
 
+    it('routine instruction: only the Lead follows the Lead block, and only the Lead gets team messages', () => {
+      expect(instruction).toContain('**Lead only: skip this block if you are not the Lead.**')
+      expect(flat(instruction)).toMatch(/`team`, which only ever reaches the Lead/)
+    })
+
     it('routine instruction: reply with replyTo under your own id only', () => {
       expect(instruction).toContain('"kind":"reply","replyTo":"<messageId>"')
       expect(instruction).toMatch(/never report as another bot/i)
@@ -94,13 +99,16 @@ describe('bot kit', () => {
       expect(checkin).toMatch(/webhook URL and key go only into the hook\.sh arguments/)
       const one = section(connect, '1. **Check yourself in first**', '\n2. ')
       expect(one).toContain('$OFFICE_URL/api/hooks')
-      expect(one).toMatch(/If `lead` is not in it[^\n]*/)
+      expect(one).toMatch(/If `lead` is not in `wired`/)
       expect(one).toMatch(/step 3 of the check-in message/)
     })
 
-    it('connect: a full connect leaves wired bots alone, a retry always messages, a bot still without an inbox gets a short paste-in', () => {
-      expect(section(connect, '3. **Pick the GOAT bots', '\n4. ')).toMatch(/skip every bot whose office ids are all in `wired`/)
-      expect(section(connect, '6. **Retry.**', '\n7. ')).toMatch(/even if it is in `wired`/)
+    it('connect: a full connect leaves connected bots alone, a retry always messages, a bot still without an inbox gets a short paste-in', () => {
+      const three = flat(section(connect, '3. **Pick the GOAT bots', '\n4. '))
+      expect(three).toMatch(/skip every bot whose office ids are all in `connected`/)
+      expect(three).not.toContain('`wired`')
+      expect(flat(section(connect, '1. **Check yourself in first**', '\n2. '))).toMatch(/`connected` the ones that checked in, saved their Grok id and have their inbox/)
+      expect(section(connect, '6. **Retry.**', '\n7. ')).toMatch(/even if it is in `connected`/)
       const seven = section(connect, '7. **Wait for replies**', '\nRules:')
       expect(seven).toContain('/api/hooks')
       expect(seven).toContain('Inbox дутуу')
@@ -140,7 +148,7 @@ describe('bot kit', () => {
       expect(chatUpdate).toBeDefined()
       expect(chatUpdate).toContain(section(setupSkill, '## Connect the team', '\n## ').trim())
       expect(chatUpdate).toContain('replace the section under the heading "## Connect the team"')
-      expect(chatUpdate).toMatch(/also the ones already in `wired`/)
+      expect(chatUpdate).toMatch(/also the ones already in `connected`/)
       expect(chatUpdate).toContain('Then reply "added" and do nothing else yet.')
       expect(chatUpdate).toContain('Never print any token, password, webhook URL or webhook key.')
     })

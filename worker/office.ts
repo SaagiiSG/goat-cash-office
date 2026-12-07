@@ -171,7 +171,7 @@ export class Office extends DurableObject<Env> {
     if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)
     if (path === '/connect/start' && req.method === 'POST') return this.startConnect()
     if (path === '/onboarding/start' && req.method === 'POST') return this.startOnboarding(req)
-    if (path === '/hooks' && req.method === 'GET') return Response.json({ wired: this.botIds().filter((id) => this.hook(id)) })
+    if (path === '/hooks' && req.method === 'GET') return this.hooksStatus()
     if (path === '/hooks' && req.method === 'PUT') return this.putHook(req)
     if (path === '/grok-links' && req.method === 'PUT') return this.putGrokLink(req)
     if (path.startsWith('/bots/') && req.method === 'DELETE') return this.removeBot(path.slice('/bots/'.length))
@@ -426,6 +426,15 @@ export class Office extends DurableObject<Env> {
   private hook(bot: BotId): Hook | undefined {
     const v = this.kv(`hook:${bot}`)
     return v ? (JSON.parse(v) as Hook) : undefined
+  }
+
+  /** Ids only, for the Lead's connect run. `connected` is the connect panel's rule (connectRoles): reported, Grok id, inbox. */
+  private hooksStatus(): Response {
+    const bots = this.botIds().map((id) => this.bot(id))
+    return Response.json({
+      wired: bots.filter((b) => this.hook(b.id)).map((b) => b.id),
+      connected: bots.filter((b) => b.reported && b.grokId && b.inbox).map((b) => b.id),
+    })
   }
 
   private async putHook(req: Request): Promise<Response> {

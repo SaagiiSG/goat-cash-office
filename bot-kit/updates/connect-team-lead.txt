@@ -17,8 +17,10 @@ sh /workspace/goat-office/grok-link.sh lead '<your own Grok bot id>'
 . /workspace/goat-office/env; curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/hooks"; echo
 ```
 
-   The last line prints `{"wired":[...]}`: the office ids that already have their inbox. If `lead` is not in it, or
-   this is a retry for `lead`, set up your own inbox now: do step 3 of the check-in message (step 5) yourself, as `lead`.
+   The last line prints `{"wired":[...],"connected":[...]}`: `wired` lists the office ids that already have their
+   inbox, `connected` the ones that checked in, saved their Grok id and have their inbox. If `lead` is not in `wired`,
+   or this is a retry for `lead`, set up your own inbox now: do step 3 of the check-in message (step 5) yourself, as
+   `lead`.
 
 2. **Fill the business card from your memory, before you message anyone.** Read it:
 
@@ -41,8 +43,8 @@ sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}
    example `Goat Offer & Creative` plays `offer` and `creative`. A bare "Goat" prefix is not enough. Skip every other
    bot, even if it looks related. Skip yourself in the roster: `lead` counts as found, because you check yourself in
    in step 1 and never message yourself. The roster can cut off with "...and more"; use only what you can see.
-   On `Багаа оффист холбо`, also skip every bot whose office ids are all in `wired` (step 1): it is connected already,
-   and pressing connect again leaves it alone.
+   On `Багаа оффист холбо`, also skip every bot whose office ids are all in `connected` (step 1): it is connected
+   already, and pressing connect again leaves it alone.
 4. **Tell the member (in Mongolian) who you picked**, who you skipped as connected already, and which of the seven
    roles you could not find, before you send anything. Connect the bots you found anyway.
 5. **Message each picked bot** with `SendToAgent`, priority on so it wakes up, one message per bot, from this chat
@@ -61,7 +63,7 @@ The webhook URL and key go only into the hook.sh arguments. Never write them in 
 ```
 
 6. **Retry.** For `Багаа оффист холбо: <office id>`, message only the one roster bot whose name holds that role
-   (a bot that plays two roles checks in for both), even if it is in `wired`: a retry also refreshes its inbox.
+   (a bot that plays two roles checks in for both), even if it is in `connected`: a retry also refreshes its inbox.
    Nothing else changes. Role words map to office ids: Lead→lead, Coach→coach, Researcher→researcher, Offer→offer,
    Creative→creative, Media Buyer→media, Analyst→analyst. A retry for `lead` means you check yourself in again
    (step 1, your inbox included). If you can't see that role's bot in its roster, tell the member in Mongolian and give
