@@ -6,6 +6,7 @@ import type { BotStatus } from '@shared/protocol'
 import { buildBot } from './build'
 import { furUniforms } from './fur'
 import type { Quality } from './materials'
+import { deskPose } from './pose'
 
 export type DisplayStatus = BotStatus | 'stale'
 
@@ -20,6 +21,10 @@ export interface HelmetBotProps {
   carrying?: boolean
   /** Sitting on a chair, sofa or bench: body at seat height, legs forward. */
   seated?: boolean
+  /** Seated at its own desk: the pose shows the status (deskPose). */
+  atDesk?: boolean
+  /** Hold a still pose: no bob, sway, pulse or blink. */
+  reducedMotion?: boolean
   position?: [number, number, number]
   rotationY?: number
   onClick?: (e: ThreeEvent<MouseEvent>) => void
@@ -36,7 +41,7 @@ const SEAT_H = 0.48 // metres: the chairs', sofas' and benches' seat height
 // In the bot's own units: the shell's bottom (y 0.08) rests on the seat, set back 12 cm onto the cushion.
 const SIT = { lift: SEAT_H / BOT_SCALE - 0.08, back: 0.12 / BOT_SCALE }
 
-export function HelmetBot({ status, prop, accent, quality = 'high', lookAt, walking = false, carrying = false, seated = false, position, rotationY = 0, onClick, onPointerOver, onPointerOut }: HelmetBotProps) {
+export function HelmetBot({ status, prop, accent, quality = 'high', lookAt, walking = false, carrying = false, seated = false, atDesk = false, reducedMotion = false, position, rotationY = 0, onClick, onPointerOver, onPointerOut }: HelmetBotProps) {
   const parts = useMemo(() => buildBot(prop, quality, accent), [prop, quality, accent])
   useEffect(() => () => parts.dispose(), [parts])
   const phase = useMemo(() => Math.random() * 10, [])
@@ -63,8 +68,8 @@ export function HelmetBot({ status, prop, accent, quality = 'high', lookAt, walk
   }, [parts, seated])
 
   useFrame((state) => {
-    const t = state.clock.elapsedTime + phase
-    furUniforms.uTime.value = state.clock.elapsedTime
+    const t = reducedMotion ? 0 : state.clock.elapsedTime + phase
+    if (!reducedMotion) furUniforms.uTime.value = state.clock.elapsedTime
     const { root, upper, head, arms, feather, eyes, eyeMat } = parts
 
     upper.position.y = Math.sin(t * 2) * 0.012 + (walking ? Math.abs(Math.sin(t * 8)) * 0.03 : 0)
@@ -80,7 +85,14 @@ export function HelmetBot({ status, prop, accent, quality = 'high', lookAt, walk
     head.rotation.z = status === 'waiting' ? 0.16 + Math.sin(t * 1.2) * 0.03 : Math.sin(t * 0.9) * 0.05
     head.rotation.x = Math.sin(t * 0.8) * 0.04
 
-    if (carrying) {
+    // At its own desk the pose shows the status; walking, meetings and handoffs keep the arms below.
+    const desk = atDesk && !carrying ? deskPose(status, t, reducedMotion) : undefined
+    upper.rotation.x = desk?.lean ?? 0
+    arms.forEach((arm, i) => (arm.rotation.z = (i ? 1 : -1) * (desk?.spread[i] ?? 0.35)))
+    if (desk) {
+      arms[0].rotation.x = desk.arms[0]
+      arms[1].rotation.x = desk.arms[1]
+    } else if (carrying) {
       arms[0].rotation.x = -1.1
       arms[1].rotation.x = -1.1
     } else {

@@ -239,6 +239,16 @@ describe('tags and room labels', () => {
     expect(screen.getByText(/хүлээж байна/)).toBeInTheDocument()
   })
 
+  it('fills a waiting tag with the waiting colour, the one solid pill among the dark glass tags; the others stay glass', () => {
+    const tagOf = (status: 'waiting' | 'working' | 'error') => <BotTag id="sales" name="Борлуулагч" status={status} onClick={() => {}} />
+    const { rerender } = render(tagOf('waiting'))
+    expect(screen.getByRole('button').className).toContain('[--glass-bg:var(--status-waiting)]')
+    for (const s of ['working', 'error'] as const) {
+      rerender(tagOf(s))
+      expect(screen.getByRole('button').className, s).not.toContain('--glass-bg')
+    }
+  })
+
   it("shows the bot's last line while the bot is hovered in 3D, and keeps it hidden otherwise", () => {
     const tagWith = (hover: boolean) => <BotTag id="sales" name="Борлуулагч" status="working" lastText="5 бүтээгдэхүүн шалгаж байна" hover={hover} onClick={() => {}} />
     const { rerender } = render(tagWith(false))
@@ -287,6 +297,12 @@ describe('glass tokens', () => {
   it('keeps glass text at 4.5:1 or more over a white, day or night office', () => {
     const texts = [token('--glass-text'), token('--muted-foreground', glassBlock), token('--status-waiting-fg', glassBlock), token('--status-error-fg', glassBlock)]
     for (const fg of texts) for (const b of Object.values(backdrops)) expect(contrast(fg, b)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('keeps the waiting pill’s dark text at 4.5:1 or more on its waiting fill', () => {
+    const dark = css.match(/\n\.dark \{([\s\S]*?)\n\}/)![1]
+    const [a, b] = [lum(rgb(token('--status-waiting', dark)).c), lum(rgb(token('--background', dark)).c)].sort((x, y) => y - x)
+    expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('makes glass solid when the system asks for less transparency', () => {

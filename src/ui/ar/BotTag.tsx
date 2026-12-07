@@ -6,7 +6,7 @@ import { dotLift, useTagPlace } from './screenPositions'
 const DOT_BG: Record<DisplayStatus, string> = {
   working: 'bg-status-working',
   idle: 'bg-status-idle',
-  waiting: 'bg-status-waiting',
+  waiting: 'bg-[var(--glass-text)]', // dark on the solid waiting fill
   error: 'bg-status-error',
   stale: 'bg-status-idle',
 }
@@ -48,14 +48,15 @@ export function BotTag({ id, name, status, lastText, selected, hover, onClick }:
         className={cn(
           'glass pointer-events-auto flex items-center gap-1.5 rounded-full text-xs leading-4 font-medium whitespace-nowrap',
           dot ? 'p-1 group-hover:px-2 group-hover:py-1 group-focus-within:px-2 group-focus-within:py-1' : 'px-2 py-1',
-          status === 'waiting' && '[--glass-border:var(--status-waiting)]',
+          // the one solid pill: among dark glass tags it reads at a glance, however far the camera
+          status === 'waiting' && '[--glass-bg:var(--status-waiting)] [--glass-border:var(--status-waiting)] [--glass-text:var(--background)]',
           status === 'error' && '[--glass-border:var(--status-error)]',
           selected && '[--glass-border:var(--glass-text)]',
         )}
       >
         <span className={cn('size-2 shrink-0 rounded-full', DOT_BG[status])} aria-hidden />
         <span className={cn('max-w-36 truncate', dot && 'hidden group-hover:inline group-focus-within:inline')}>{name}</span>
-        {status === 'waiting' && <span className="shrink-0 text-status-waiting-fg">· {mn.ar.waiting}</span>}
+        {status === 'waiting' && <span className="shrink-0">· {mn.ar.waiting}</span>}
       </button>
       {lift > 0 && <span className="w-px bg-[var(--glass-border)]" style={{ height: lift }} aria-hidden />}
     </div>

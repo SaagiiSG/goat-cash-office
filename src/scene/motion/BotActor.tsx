@@ -13,13 +13,15 @@ import type { Planner } from './paths'
 
 export const SPEED = 2.2 // metres per second
 // The tag's bottom centre, just over the helmet (lower while seated); the scene projects this point for overlays.
-const TAG_Y = { standing: 2.2, seated: 1.85 }
+export const TAG_Y = { standing: 2.2, seated: 1.85 }
 
 export interface BotActorProps {
   bot: BotState
   display: DisplayStatus
   /** Where placement puts the bot now; it walks there through the building's doors. */
   spot: Seat & { seated: boolean }
+  /** The spot is this bot's own desk: seated there, its pose shows its status. */
+  atDesk?: boolean
   planner: Planner
   quality: Quality
   reducedMotion: boolean
@@ -37,7 +39,7 @@ export interface BotActorProps {
 /** `from` turned toward `to` by the share k, the short way round. */
 const turn = (from: number, to: number, k: number) => from + (((((to - from + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI) * k
 
-export function BotActor({ bot, display, spot, planner, quality, reducedMotion, carrying = false, lookAt, selected, anchors, tagLayer, onClick }: BotActorProps) {
+export function BotActor({ bot, display, spot, atDesk = false, planner, quality, reducedMotion, carrying = false, lookAt, selected, anchors, tagLayer, onClick }: BotActorProps) {
   const group = useRef<THREE.Group>(null)
   const anchor = useRef<THREE.Group>(null)
   const pos = useRef(new THREE.Vector3(...spot.pos))
@@ -102,6 +104,8 @@ export function BotActor({ bot, display, spot, planner, quality, reducedMotion, 
           walking={walking}
           carrying={carrying}
           seated={spot.seated && !walking}
+          atDesk={atDesk && spot.seated && !walking}
+          reducedMotion={reducedMotion}
           lookAt={lookAt}
           onClick={(e) => {
             e.stopPropagation()

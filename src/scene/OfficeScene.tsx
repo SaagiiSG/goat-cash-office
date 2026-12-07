@@ -12,7 +12,7 @@ import { declutter, LABEL_H, labelWidth, rankOf, SCREEN_HZ, screenPositions, tag
 import type { Quality } from './bot/materials'
 import { Building } from './building/Building'
 import { WALL_H } from './building/cutaway'
-import type { Layout, Vec3 } from './building/layout'
+import type { Layout, Seat, Vec3 } from './building/layout'
 import { CameraRig, type Insets } from './CameraRig'
 import { centerOf } from './building/Walls'
 import { Customer } from './Customer'
@@ -63,6 +63,7 @@ interface Staged extends Handoff {
   end: number
 }
 
+const atOwnDesk = (spot: Seat, desk: Seat | undefined) => !!desk && spot.pos[0] === desk.pos[0] && spot.pos[2] === desk.pos[2]
 const pathLength = (path: Vec3[]) => path.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - path[i - 1][0], p[2] - path[i - 1][2]) : 0), 0)
 
 /**
@@ -202,6 +203,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
             bot={bot}
             display={displayStatus(bot, now)}
             spot={placement.spot[bot.id]}
+            atDesk={atOwnDesk(placement.spot[bot.id], layout.desks[bot.id])}
             planner={planner}
             quality={quality}
             reducedMotion={reducedMotion}

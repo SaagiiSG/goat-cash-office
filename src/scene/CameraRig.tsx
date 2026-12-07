@@ -15,7 +15,7 @@ const SEAT = { reach: 0.1, yaw: 40 * DEG, pitch: 15 * DEG, turn: -0.3 }
 const SEAT_VIEW = { back: 1.2, up: 0.85, fill: 0.9, step: 0.1, maxBack: 12 }
 const TABLE_TOP = 0.75
 const SCREEN_HALF = { w: 1.1, h: 0.65 } // the 2.2 m 16:9 wall screen with its bezel (Building's SCREEN_W)
-const OVERVIEW_LIMITS = { minDistance: 4, maxDistance: 60, minPolarAngle: 0, maxPolarAngle: 1.32, minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, truckSpeed: 2, azimuthRotateSpeed: 1, polarRotateSpeed: 1 }
+export const OVERVIEW_LIMITS = { minDistance: 4, maxDistance: 60, minPolarAngle: 0, maxPolarAngle: 1.32, minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, truckSpeed: 2, azimuthRotateSpeed: 1, polarRotateSpeed: 1 }
 
 /**
  * How far back the overview camera sits so the whole building fits the free part of the screen.
