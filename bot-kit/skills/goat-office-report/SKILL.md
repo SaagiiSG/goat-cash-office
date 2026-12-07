@@ -118,6 +118,14 @@ and up to 5 other kinds of that customer, each as a small person in the hall. Wr
 research about this member's customers. Never make anything up. Leave a field out when you don't know it, and
 ask the member when you are unsure. Mark the target customer `"main":true` (at most one), then at most 5 others.
 
+Read the current list first, change only what you learned, and send the whole list back:
+
+```sh
+. /workspace/goat-office/env; curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/customers"; echo
+```
+
+Offer, Creative and Media read the same list to write for the same people; only the Researcher sends it.
+
 Save the whole list to a file and send it. Each send replaces the old list, and an empty list clears it:
 
 ```sh

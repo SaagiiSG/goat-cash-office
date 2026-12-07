@@ -188,8 +188,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const fade = !showPanels && 'pointer-events-none opacity-0'
   // R24: no removing while a simulation runs; its bots may share a real bot's id.
   const botPanel = chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitFromPanel} onRemove={api.simulated ? undefined : removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
+  // No ask during a simulation (its customers are made up, and the real Researcher would replace the real list) or
+  // without a Researcher (the message would go nowhere).
+  const canAsk = !api.simulated && snapshot.bots.some((b) => b.id === 'researcher')
   const customerPanel = customerIndex >= 0 && (
-    <CustomerPanel customer={customers[customerIndex]} index={customerIndex} bots={snapshot.bots} now={now} onTalk={sendAndOpen} onClose={() => setCustomerId(null)} />
+    <CustomerPanel customer={customers[customerIndex]} index={customerIndex} bots={snapshot.bots} now={now} onTalk={canAsk ? sendAndOpen : undefined} onClose={() => setCustomerId(null)} />
   )
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground">

@@ -115,7 +115,8 @@ describe('OfficeUI and the customers', () => {
     stopSimulation: vi.fn(),
     ...over,
   })
-  // every bot in and connected, so the connect step stays out of the way
+  // every bot in, reported and Grok-linked, but without an inbox: talking opens Grok, and the connect step shows in the
+  // aside until a bot or a customer is opened
   const office = (over: Partial<Snapshot> = {}): Snapshot => {
     const s = emptySnapshot()
     return { ...s, onboarding: 'done', bots: s.bots.map((b) => ({ ...b, arrived: true, reported: true, grokId: `g-${b.id}` })), ...over }
@@ -177,6 +178,36 @@ describe('OfficeUI and the customers', () => {
     expect(url.searchParams.get('text')).toBe(mn.customers.askText())
     expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: mn.customerTag })).toBeNull()
+  })
+
+  it("asking a Researcher with an inbox goes through the office, opens no Grok tab, and opens the Researcher's panel", async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const snapshot = office({ card: { customer: '25-35 насны ээжүүд' } })
+    snapshot.bots = snapshot.bots.map((b) => (b.id === 'researcher' ? { ...b, inbox: true } : b))
+    const api = fakeApi(snapshot)
+    render(<OfficeUI api={api} />)
+    await screen.findByTestId('scene')
+    await userEvent.click(within(scene()).getByRole('button', { name: 'avatar main' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Судлаачаас асуух' }))
+    expect(api.send).toHaveBeenCalledWith('researcher', mn.customers.askText(), undefined)
+    expect(open).not.toHaveBeenCalled()
+    expect(screen.getByRole('region', { name: 'Судлаач' })).toBeInTheDocument()
+  })
+
+  it('offers no ask while a simulation plays: its customers are made up, and the real Researcher would overwrite real profiles', async () => {
+    render(<OfficeUI api={fakeApi(office({ customers: [student] }), { simulated: true })} />)
+    await screen.findByTestId('scene')
+    await userEvent.click(within(scene()).getByRole('button', { name: 'avatar student' }))
+    expect(screen.getByRole('region', { name: student.name })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Судлаачаас асуух' })).toBeNull()
+  })
+
+  it('offers no ask when the office has no Researcher, so no message goes to a missing bot', async () => {
+    const snapshot = office({ customers: [student] })
+    await show({ ...snapshot, bots: snapshot.bots.filter((b) => b.id !== 'researcher') })
+    await userEvent.click(within(scene()).getByRole('button', { name: 'avatar student' }))
+    expect(screen.getByRole('region', { name: student.name })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Судлаачаас асуух' })).toBeNull()
   })
 
   describe('on a phone', () => {

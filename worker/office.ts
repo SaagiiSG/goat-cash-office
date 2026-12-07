@@ -169,6 +169,7 @@ export class Office extends DurableObject<Env> {
     if (path === '/live') return this.live(req)
     if (path === '/card' && req.method === 'GET') return Response.json({ card: this.card(), tier: tierFromRevenue(this.card().revenueUsd) })
     if (path === '/card' && req.method === 'PUT') return this.putCard(req)
+    if (path === '/customers' && req.method === 'GET') return Response.json({ customers: this.customers() })
     if (path === '/customers' && req.method === 'PUT') return this.putCustomers(req)
     if (path === '/chat' && req.method === 'POST') return this.chat(req)
     if (path === '/chat/retry' && req.method === 'POST') return this.retry(req)

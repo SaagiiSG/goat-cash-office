@@ -15,8 +15,8 @@ export interface CustomerPanelProps {
   index: number
   bots: BotState[]
   now: number
-  /** The same talk the bot panel uses: "Судлаачаас асуух" sends the Researcher the ask. */
-  onTalk: (bot: BotId, text: string) => void
+  /** The same talk the bot panel uses: "Судлаачаас асуух" sends the Researcher the ask. Left out, there is no ask. */
+  onTalk?: (bot: BotId, text: string) => void
   onClose: () => void
 }
 
@@ -56,7 +56,7 @@ export function CustomerPanel({ customer, index, bots, now, onTalk, onClose }: C
           ))}
         </dl>
       </ScrollArea>
-      {missing.length > 0 && (
+      {onTalk && missing.length > 0 && (
         <div className="border-t border-border p-3">
           <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={() => onTalk('researcher', ask)}>
             <MessageCircleQuestionMark aria-hidden />

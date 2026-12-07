@@ -92,3 +92,18 @@ describe('the skill example', () => {
     expect((await customers()).filter((c) => c.main)).toHaveLength(1)
   })
 })
+
+describe('GET /api/customers', () => {
+  it('gives a bot the stored list, so the Researcher changes only what it learned and others read who they write for', async () => {
+    expect((await put({ bot: 'researcher', customers: [item('g1', { main: true, who: 'Ажилтай ээж' }), item('g2')] })).status).toBe(200)
+    const res = await exports.default.fetch('https://office.test/api/customers', { headers: { authorization: 'Bearer test-bot-key' } })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ customers: await customers() })
+  })
+
+  it('refuses a read without the bot key, a member cookie included', async () => {
+    expect((await exports.default.fetch('https://office.test/api/customers')).status).toBe(401)
+    const cookie = `office_session=${await signSession('test-session-secret', Date.now())}`
+    expect((await exports.default.fetch('https://office.test/api/customers', { headers: { cookie } })).status).toBe(401)
+  })
+})

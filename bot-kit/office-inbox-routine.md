@@ -16,7 +16,8 @@ Do this for yourself only, never for another bot.
    `sh /workspace/goat-office/hook.sh <office id> '<webhook url>' '<webhook key>'`
    The first line it prints must be `200`. If Grok won't show the key of an existing trigger again, make a new key (or
    a new webhook trigger) on that same routine and register that.
-   No `hook.sh` yet? `cd /workspace/goat-office && curl -sSfLO https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/hook.sh`
+   First fetch any office script that is missing (older offices lack `hook.sh` or `customers.sh`):
+   `cd /workspace/goat-office && for f in hook.sh customers.sh; do [ -f "$f" ] || curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/$f"; done`
 3. The webhook URL and key go only into the `hook.sh` arguments. Never write them in a reply, a report, a file, your
    memory or a log.
 
@@ -31,11 +32,14 @@ You receive JSON from the member's GOAT office.
   connected accounts, under the same rules as in the chat.
 - Answer in Mongolian (or the language the member asked for), using your GOAT course skills and the business card
   (`sh /workspace/goat-office/card.sh get`). Never invent facts or numbers.
-- Report your answer so it shows in the office. `bot` is your own office id, the `to` value. Never report as another bot:
+- Report your answer so it shows in the office. `bot` is your own office id: the `to` value (the Lead: `lead`, because
+  `to` can be `team`). Never report as another bot:
   `sh /workspace/goat-office/report.sh '{"bot":"<your office id>","kind":"reply","replyTo":"<messageId>","text":"<answer>"}'`
 - If `replyTo` is set, the member is answering your question: reply as above, then continue that task and report
   `step` / `done` as usual.
 - A bigger job: reply first with what you'll do, then report `start`, `step`s and `done` with the full result.
+- The member's customer profiles (the Researcher writes them, every bot may read them) follow "Customer profiles" in
+  `cat /workspace/goat-office/app/bot-kit/skills/goat-office-report/SKILL.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/SKILL.md`.
 - This run can't get Grok's permission cards and can't do anything on the Mac. When the job needs a permission card
   (sending a message or an email, posting, spending money) or an action on the Mac, don't try it here. Reply that it
   needs the member's OK in Grok, and report `waiting` with `"approveInGrok":true` and a question that stands on its

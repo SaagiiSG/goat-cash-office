@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN as BOTS } from '@shared/bots'
 import { validateReport } from '../../worker/office'
+import { mn } from '@/i18n/mn'
 
 const bots = import.meta.glob('../../bot-kit/bots/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const reportSkill = Object.values(import.meta.glob('../../bot-kit/skills/goat-office-report/SKILL.md', { query: '?raw', import: 'default', eager: true }))[0] as string
@@ -15,6 +16,7 @@ const chatUpdate = Object.values(import.meta.glob('../../bot-kit/updates/office-
 
 // The one inbox text: set-up steps plus the routine instruction every bot (the Lead too) pastes into its routine.
 const routine = (Object.values(import.meta.glob('../../bot-kit/office-inbox-routine.md', { query: '?raw', import: 'default', eager: true }))[0] as string | undefined) ?? ''
+const SKILL_LINE = 'cat /workspace/goat-office/app/bot-kit/skills/goat-office-report/SKILL.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/SKILL.md'
 const ROUTINE_LINE = 'cat /workspace/goat-office/app/bot-kit/office-inbox-routine.md 2>/dev/null || curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/office-inbox-routine.md'
 
 const section = (md: string, from: string, to: string) => md.split(from)[1]?.split(to)[0] ?? ''
@@ -63,6 +65,20 @@ describe('bot kit', () => {
     it('routine instruction: only the Lead follows the Lead block, and only the Lead gets team messages', () => {
       expect(instruction).toContain('**Lead only: skip this block if you are not the Lead.**')
       expect(flat(instruction)).toMatch(/`team`, which only ever reaches the Lead/)
+    })
+
+    it('routine instruction: the Lead replies as lead, never as the reserved team id', () => {
+      expect(flat(instruction)).toContain('`bot` is your own office id: the `to` value (the Lead: `lead`, because `to` can be `team`)')
+    })
+
+    it('customer profiles reach existing offices: the routine points at the skill section, set-up fetches customers.sh, the ask names the section', () => {
+      expect(flat(instruction)).toContain('"Customer profiles"')
+      expect(instruction).toContain(SKILL_LINE)
+      expect(setUp).toContain('for f in hook.sh customers.sh; do [ -f "$f" ] || curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/$f"; done')
+      for (const ask of [mn.customers.askText(), mn.customers.askText('Ээж', ['Хэн бэ'])]) {
+        expect(ask).toContain('goat-office-report')
+        expect(ask).toContain('Customer profiles')
+      }
     })
 
     it('routine instruction: reply with replyTo under your own id only', () => {
@@ -151,6 +167,13 @@ describe('bot kit', () => {
       expect(chatUpdate).toMatch(/also the ones already in `connected`/)
       expect(chatUpdate).toContain('Then reply "added" and do nothing else yet.')
       expect(chatUpdate).toContain('Never print any token, password, webhook URL or webhook key.')
+    })
+
+    it('tells a live office how to start the upgrade when the connect button is hidden', () => {
+      const preface = chatUpdate!.split('\n\nLead:')[0]
+      expect(preface).toContain('write `Багаа оффист холбо` to the Lead yourself')
+      expect(preface).toMatch(/button is hidden when every role already looks connected/)
+      expect(section(lesson, '### Шинэчлэх', '\n### ')).toMatch(/өөрөө `Багаа оффист холбо` гэж бичнэ/)
     })
   })
 
@@ -319,6 +342,13 @@ describe('bot kit', () => {
       const sec = section(setupSkill, '## Connect the team', '\n## ').trim()
       expect(updateFile).toContain(sec)
     })
+  })
+
+  it('Customer profiles: read the current list first, send it whole, and the other bots read it too', () => {
+    const cp = section(reportSkill, '## Customer profiles', '\n## ')
+    expect(cp).toContain('. /workspace/goat-office/env; curl -sS -H "Authorization: Bearer $BOT_KEY" "$OFFICE_URL/api/customers"; echo')
+    expect(cp.replace(/\s+/g, ' ')).toMatch(/Read the current list first, change only what you learned, and send the whole list back/)
+    expect(cp.replace(/\s+/g, ' ')).toMatch(/Offer, Creative and Media read the same list/)
   })
 
   it('has customers.sh, documented, and the Researcher writes profiles from memory and research only', async () => {

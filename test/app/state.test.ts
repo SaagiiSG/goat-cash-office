@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { BotState, Snapshot, Task } from '@shared/protocol'
+import type { BotState, LiveEvent, Snapshot, Task } from '@shared/protocol'
 import { applyEvent, emptySnapshot } from '@/state/reducer'
 import { counts, displayStatus, teamsOf } from '@/state/derive'
 import { shiftEvent, simulateDay } from '@/state/simulate'
@@ -11,6 +11,11 @@ const bot = (over: Partial<BotState>): BotState => ({ id: 'lead', name: 'Уди�
 const task = (over: Partial<Task>): Task => ({ id: 't-1', bot: 'researcher', title: 'x', status: 'active', startedAt: 0, updatedAt: 0, ...over })
 
 describe('applyEvent', () => {
+  it('leaves the snapshot as it is for an event type it does not know (a newer office), so an open tab never blanks', () => {
+    const s = emptySnapshot()
+    expect(applyEvent(s, { type: 'from-a-newer-office' } as unknown as LiveEvent)).toBe(s)
+  })
+
   it('upserts a task by id instead of duplicating it', () => {
     let s: Snapshot = emptySnapshot()
     s = applyEvent(s, { type: 'task', task: task({ status: 'active' }) })

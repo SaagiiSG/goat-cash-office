@@ -49,5 +49,7 @@ export function applyEvent(s: Snapshot, e: LiveEvent): Snapshot {
       return { ...s, onboarding: e.state }
     case 'connect':
       return { ...s, connectStartedAt: e.startedAt }
+    default:
+      return s // an event from a newer office: keep what is shown
   }
 }
