@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { teamKey } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
-import { displayStatus } from '@/state/derive'
+import { displayStatus, hallCustomers } from '@/state/derive'
 import { RoomLabel } from '@/ui/ar/RoomLabel'
 import { declutter, LABEL_H, labelWidth, placedBox, rankOf, SCREEN_HZ, screenPositions, tagWidth, type Box, type ScreenPoint, type TagBox } from '@/ui/ar/screenPositions'
 import type { Quality } from './bot/materials'
@@ -17,6 +17,7 @@ import { CameraRig, type Insets } from './CameraRig'
 import { centerOf } from './building/Walls'
 import { Customer } from './Customer'
 import { BotActor, SPEED } from './motion/BotActor'
+import { customerSpots } from './motion/customerSpots'
 import { createPlanner } from './motion/paths'
 import { freshHandoffs, placeBots, visitSpot, type PlaceContext } from './motion/placement'
 import { RoomEnv } from './RoomEnv'
@@ -51,6 +52,9 @@ export interface OfficeSceneProps {
   seatRoomId: string | null
   onBotClick: (id: BotId) => void
   onDoorClick: (roomId: string) => void
+  /** The customer whose panel is open. */
+  customer?: string
+  onSelectCustomer: (id: string) => void
 }
 
 const HANDOFF_SIT_MS = 6000 // seated at the table: the giver holds the envelope the first half, the receiver the second
@@ -138,7 +142,7 @@ function ScreenProjector({ anchors, tags, labels }: { anchors: Map<BotId, THREE.
 
 const LABELLED = new Set(['wing', 'meeting', 'studio'])
 
-export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, seatRoomId, onBotClick, onDoorClick }: OfficeSceneProps) {
+export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, seatRoomId, onBotClick, onDoorClick, customer, onSelectCustomer }: OfficeSceneProps) {
   const time = resolveTime(timeOfDay)
   const L = LIGHT[time]
   const { layout, fading } = useFadedLayout(nextLayout, reducedMotion)
@@ -148,6 +152,8 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
   const live = handoffs.filter((h) => h.end > now)
   const placement = stage(snapshot, layout, now, live, seatRoomId)
   const anchors = useMemo(() => new Map<BotId, THREE.Object3D>(), [])
+  const customers = hallCustomers(snapshot)
+  const customerAt = customerSpots(layout, customers.length, reducedMotion)
   // Tags and room labels render here: a fixed target, since drei Html remounts (and can lose its content) when its default target changes
   const overlay = useRef<HTMLDivElement>(null!)
   const tags = Object.fromEntries(
@@ -227,7 +233,10 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
             <RoomLabel name={l.name} count={l.count} />
           </Html>
         ))}
-        {snapshot.card.customer && <Customer card={snapshot.card} layout={layout} reducedMotion={reducedMotion} />}
+        {customers.map(
+          (c, i) =>
+            customerAt[i] && <Customer key={c.id} customer={c} index={i} spot={customerAt[i]} layout={layout} reducedMotion={reducedMotion} selected={c.id === customer} onSelect={onSelectCustomer} tagLayer={overlay} />,
+        )}
         <CameraRig
           layout={layout}
           focus={focus ? placement.spot[focus] : undefined}

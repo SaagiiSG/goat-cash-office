@@ -94,6 +94,8 @@ export function shiftEvent(e: LiveEvent, t0: number): LiveEvent {
       return { ...e, bot: { ...e.bot, updatedAt: e.bot.updatedAt + t0 } }
     case 'feed':
       return { ...e, item: { ...e.item, at: e.item.at + t0 } }
+    case 'customers':
+      return { ...e, customers: e.customers.map((c) => ({ ...c, updatedAt: c.updatedAt + t0 })) }
     default:
       return e
   }

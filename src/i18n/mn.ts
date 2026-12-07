@@ -11,6 +11,25 @@ export const mn = {
     stale: 'Удаан чимээгүй',
   } satisfies Record<BotStatus | 'stale', string>,
   customerTag: 'Зорилтот хэрэглэгч',
+  customers: {
+    who: 'Хэн бэ',
+    wants: 'Юу хүсдэг вэ',
+    blocks: 'Юу нь саад болдог вэ',
+    where: 'Хаана байдаг вэ',
+    hook: 'Ямар үг татдаг вэ',
+    empty: 'Одоохондоо бөглөөгүй',
+    kind: 'Хэрэглэгчийн нэг төрөл',
+    fromCard: 'Таны business card-аас',
+    ask: 'Судлаачаас асуух',
+    askHint: 'Судлаач санах ой, судалгаанаасаа бөглөнө. Мэдэхгүй зүйлээ зохиохгүй.',
+    // Typed to the Researcher, who writes the profiles with customers.sh (bot-kit researcher.md, "Customer profiles").
+    askText: (name?: string, missing: string[] = []) =>
+      name
+        ? `«${name}» хэрэглэгчийн дутуу хэсгийг (${missing.join(', ')}) санах ой, судалгаанаасаа бөглөөд оффист шинэчлээрэй. Мэдэхгүй зүйлээ зохиолгүй хоосон үлдээгээрэй.`
+        : 'Зорилтот хэрэглэгч болон түүний төрлүүдийн профайлыг санах ой, судалгаанаасаа бөглөөд оффист оруулаарай: хэн бэ, юу хүсдэг, юу нь саад болдог, хаана байдаг, ямар үг татдаг. Мэдэхгүй зүйлээ зохиолгүй хоосон үлдээгээрэй.',
+    ago: (ms: number) =>
+      ms < 60_000 ? 'Дөнгөж сая' : ms < 3_600_000 ? `${Math.floor(ms / 60_000)} минутын өмнө` : ms < 86_400_000 ? `${Math.floor(ms / 3_600_000)} цагийн өмнө` : `${Math.floor(ms / 86_400_000)} өдрийн өмнө`,
+  },
   building: { hall: 'Атриум', entrance: 'Хүлээлэг', meeting: 'Хурлын өрөө', studio: 'Claude Studio · Тун удахгүй', free: 'Чөлөөтэй' },
   connection: { live: 'LIVE', simulation: 'СИМУЛЯЦИ', offline: 'Холболт тасарсан', connecting: 'Холбогдож байна' },
   counts: { working: 'ажиллаж байна', waiting: 'таныг хүлээж байна', idle: 'сул' },

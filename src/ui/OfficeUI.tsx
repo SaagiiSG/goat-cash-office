@@ -14,7 +14,7 @@ import { useLayout } from '@/scene/building/useLayout'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { PhoneSheet } from './PhoneSheet'
 import type { TimeOfDay } from '@/scene/OfficeScene'
-import { connectRoles, counts } from '@/state/derive'
+import { connectRoles, counts, hallCustomers } from '@/state/derive'
 import type { OfficeApi } from '@/state/useOffice'
 import { DoneTray } from './ar/DoneTray'
 import { RAIL_EDGE, RosterRail } from './ar/RosterRail'
@@ -24,6 +24,7 @@ import { BotPanel } from './BotPanel'
 import { CardEditor } from './CardEditor'
 import { missingSteps } from './cardFields'
 import { CommandPalette } from './CommandPalette'
+import { CustomerPanel } from './CustomerPanel'
 import { Composer } from './Composer'
 import { ConnectTeam } from './ConnectTeam'
 import { grokPromptUrl } from './grokLink'
@@ -81,6 +82,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   // dev-only: /?ui&bot=<id> starts with that bot's panel open, &time=day|evening|night fixes the light, for screenshots
   const dev = import.meta.env.DEV ? new URLSearchParams(location.search) : null
   const [chatBot, setChatBot] = useState<BotId | null>(() => dev?.get('bot') ?? null)
+  const [customerId, setCustomerId] = useState<string | null>(null)
   const [reader, setReader] = useState<Task | null>(null)
   const [palette, setPalette] = useState(false)
   const [film, setFilm] = useState(false)
@@ -96,6 +98,10 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   // Seat view ends when its room goes (its team left); only rooms with a table for the member can be entered.
   const seatable = (id: string) => !!layout.rooms.find((r) => r.id === id)?.memberView
   if (seatRoomId && !seatable(seatRoomId)) setSeatRoomId(null)
+  // One panel at a time: a bot opening closes the customer's, and so does the customer leaving the office.
+  const customers = snapshot ? hallCustomers(snapshot) : []
+  const customerIndex = customers.findIndex((c) => c.id === customerId)
+  if (customerId && (chatBot || customerIndex < 0)) setCustomerId(null)
   const sitAt = (id: string) => {
     if (!film && seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
   }
@@ -117,6 +123,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
 
   const openBot = useCallback((id: BotId) => {
     setChatBot((cur) => (cur === id ? null : id))
+    setReader(null)
+  }, [])
+  const openCustomer = useCallback((id: string) => {
+    setCustomerId((cur) => (cur === id ? null : id))
+    setChatBot(null)
     setReader(null)
   }, [])
   // Talking happens in Grok: the bot's own chat opens with the text typed in, so every Grok tool and approval works
@@ -149,10 +160,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         if (reader) return setReader(null)
         if (film) return setFilm(false)
         if (chatBot) return setChatBot(null)
+        if (customerId) return setCustomerId(null)
         setSeatRoomId(null)
       },
     }),
-    [palette, reader, film, chatBot],
+    [palette, reader, film, chatBot, customerId],
   )
   const botIds = useMemo(() => snapshot?.bots.map((b) => b.id) ?? [], [snapshot?.bots])
   useShortcuts(shortcuts, botIds)
@@ -166,7 +178,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const onboarding = snapshot.onboarding !== 'done' && missingSteps(snapshot.card).length > 0
   const connectStep = connecting ? <ConnectTeam snapshot={snapshot} onStart={api.startConnect} /> : null
   const setup = connectStep ?? (onboarding ? <Onboarding snapshot={snapshot} onSave={api.saveFacts} onStart={() => void api.startOnboarding()} /> : null)
-  const aside = chatBot !== null || setup !== null
+  const aside = chatBot !== null || customerIndex >= 0 || setup !== null
   // The free area the overview frames: between the rail and the panel (or a margin as wide as the rail), under the top
   // bar, above the message box and the done handle. It doesn't follow the waiting stack, so a bot starting to wait never
   // moves the camera.
@@ -175,6 +187,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const fade = !showPanels && 'pointer-events-none opacity-0'
   // R24: no removing while a simulation runs; its bots may share a real bot's id.
   const botPanel = chatBot && <BotPanel snapshot={snapshot} bot={chatBot} now={now} roomOfTeam={layout.roomOfTeam} onTalk={talk} onSit={sitFromPanel} onRemove={api.simulated ? undefined : removeBot} onRetry={(id) => void api.retry(id)} onClose={() => setChatBot(null)} />
+  const customerPanel = customerIndex >= 0 && (
+    <CustomerPanel customer={customers[customerIndex]} index={customerIndex} bots={snapshot.bots} now={now} onTalk={sendAndOpen} onClose={() => setCustomerId(null)} />
+  )
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground">
       <div className={cn('absolute inset-0 isolate transition-[clip-path] duration-500 ease-out', film && '[clip-path:inset(0_calc(50%-28.125vh)_0_calc(50%-28.125vh))]')}>
@@ -194,6 +209,8 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
                 seatRoomId={seatRoomId}
                 onBotClick={openBot}
                 onDoorClick={sitAt}
+                customer={customerId ?? undefined}
+                onSelectCustomer={openCustomer}
               />
             </Suspense>
           </SceneBoundary>
@@ -256,10 +273,17 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         />
       )}
       {phone && (
-        <Sheet open={chatBot !== null} onOpenChange={(open) => !open && setChatBot(null)}>
+        <Sheet
+          open={chatBot !== null || customerIndex >= 0}
+          onOpenChange={(open) => {
+            if (open) return
+            setChatBot(null)
+            setCustomerId(null)
+          }}
+        >
           <SheetContent side="bottom" showCloseButton={false} className="dark glass flex data-[side=bottom]:h-[92dvh] flex-col gap-0 rounded-t-3xl border-b-0 p-0">
-            <SheetTitle className="sr-only">{chatBot && botInfo(chatBot, snapshot.bots.find((b) => b.id === chatBot)).nameMn}</SheetTitle>
-            {botPanel}
+            <SheetTitle className="sr-only">{chatBot ? botInfo(chatBot, snapshot.bots.find((b) => b.id === chatBot)).nameMn : customers[customerIndex]?.name}</SheetTitle>
+            {botPanel || customerPanel}
           </SheetContent>
         </Sheet>
       )}
@@ -273,7 +297,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           {aside && (
             // hidden (⌘B, film) rather than unmounted, so a half-typed message survives
             <aside ref={panelRef} className={cn('dark glass absolute top-20 right-4 bottom-24 z-10 flex w-[340px] flex-col rounded-2xl transition-[opacity,translate] duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-200', fade && [fade, 'translate-x-4'])}>
-              {botPanel || setup}
+              {botPanel || customerPanel || setup}
             </aside>
           )}
           <div className={cn('dark glass absolute bottom-10 left-1/2 z-10 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl p-1.5 transition-opacity duration-200', fade)}>

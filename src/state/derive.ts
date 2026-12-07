@@ -1,5 +1,6 @@
 import { BUILT_IN, teamKey } from '@shared/bots'
-import type { BotId, BotState, BotStatus, Snapshot } from '@shared/protocol'
+import type { BotId, BotState, BotStatus, CustomerProfile, Snapshot } from '@shared/protocol'
+import { mn } from '@/i18n/mn'
 
 export const STALE_MS = 600_000
 
@@ -46,4 +47,19 @@ export function connectRoles(s: Snapshot): { id: BotId; connected: boolean }[] {
     const b = s.bots.find((x) => x.id === id)
     return b ? [{ id, connected: b.reported && !!b.grokId }] : []
   })
+}
+
+/** At most this many customers live in the hall: the main one and 5 others (the office refuses more, worker/office.ts). */
+export const MAX_CUSTOMERS = 6
+
+/** A customer in the hall: a bot's profile, or, before any main profile, the card's customer (id 'main', no author). */
+export type HallCustomer = Omit<CustomerProfile, 'main' | 'by' | 'updatedAt'> & { main: boolean; by?: BotId; updatedAt?: number }
+
+/** The customers in the hall, main first. Never made up: profiles come from the bots, the card-only main from the member. */
+export function hallCustomers(s: Snapshot): HallCustomer[] {
+  const main = s.customers.find((c) => c.main)
+  const rest = s.customers.filter((c) => c !== main).map((c) => ({ ...c, main: false }))
+  // a bot's profile that took the id 'main' keeps it, and the card waits
+  const card = !main && s.card.customer && !s.customers.some((c) => c.id === 'main') ? [{ id: 'main', name: mn.customerTag, main: true, who: s.card.customer }] : []
+  return [...(main ? [{ ...main, main: true }] : card), ...rest].slice(0, MAX_CUSTOMERS)
 }
