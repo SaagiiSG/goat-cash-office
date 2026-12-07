@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { BotState, ChatMessage, Snapshot, Task } from '@shared/protocol'
@@ -8,7 +8,7 @@ import { teamsOf } from '@/state/derive'
 import { emptySnapshot } from '@/state/reducer'
 import { BotTag } from '@/ui/ar/BotTag'
 import { RoomLabel } from '@/ui/ar/RoomLabel'
-import { TAG_H, declutter, placedBox, tetherPath, type TagBox } from '@/ui/ar/screenPositions'
+import { TAG_H, declutter, placedBox, screenPositions, tetherPath, type TagBox } from '@/ui/ar/screenPositions'
 import { BotPanel, type BotPanelProps } from '@/ui/BotPanel'
 
 const sales: BotState = { id: 'sales', name: 'Борлуулагч', team: 'Борлуулалт', builtIn: false, status: 'idle', updatedAt: 0, arrived: true, reported: true }
@@ -247,6 +247,17 @@ describe('tags and room labels', () => {
       rerender(tagOf(s))
       expect(screen.getByRole('button').className, s).not.toContain('--glass-bg')
     }
+  })
+
+  it('slides the pill sideways by its shift from declutter, so it stays on screen, while its stem stays on the bot', () => {
+    act(() => screenPositions.write(new Map(), { sales: 10 }, { sales: 30 }))
+    render(<BotTag id="sales" name="Борлуулагч" status="waiting" onClick={() => {}} />)
+    const pill = screen.getByRole('button')
+    expect(pill.style.transform).toBe('translateX(30px)')
+    const stem = pill.nextElementSibling as HTMLElement
+    expect(stem.style.height).toBe('10px')
+    expect(stem.style.transform).toBe('')
+    act(() => screenPositions.write(new Map(), {}, {}))
   })
 
   it("shows the bot's last line while the bot is hovered in 3D, and keeps it hidden otherwise", () => {

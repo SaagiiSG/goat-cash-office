@@ -1,7 +1,7 @@
 import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
 import type { DisplayStatus } from '@/scene/bot/HelmetBot'
-import { dotLift, useTagPlace } from './screenPositions'
+import { dotLift, useTagPlace, useTagShift } from './screenPositions'
 
 const DOT_BG: Record<DisplayStatus, string> = {
   working: 'bg-status-working',
@@ -30,6 +30,7 @@ export interface BotTagProps {
  */
 export function BotTag({ id, name, status, lastText, selected, hover, onClick }: BotTagProps) {
   const place = useTagPlace(id)
+  const shift = useTagShift(id)
   const lift = place < 0 ? dotLift(place) : place
   const dot = place < 0 && !hover && !selected
   return (
@@ -45,6 +46,8 @@ export function BotTag({ id, name, status, lastText, selected, hover, onClick }:
         tabIndex={-1}
         onClick={onClick}
         aria-label={`${name} · ${mn.status[status]}`}
+        // slid in from a screen side by declutter; the stem below stays on the bot
+        style={shift ? { transform: `translateX(${shift}px)` } : undefined}
         className={cn(
           'glass pointer-events-auto flex items-center gap-1.5 rounded-full text-xs leading-4 font-medium whitespace-nowrap',
           dot ? 'p-1 group-hover:px-2 group-hover:py-1 group-focus-within:px-2 group-focus-within:py-1' : 'px-2 py-1',

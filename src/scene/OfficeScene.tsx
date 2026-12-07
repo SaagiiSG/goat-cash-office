@@ -8,7 +8,7 @@ import { teamKey } from '@shared/bots'
 import type { BotId, Snapshot } from '@shared/protocol'
 import { displayStatus } from '@/state/derive'
 import { RoomLabel } from '@/ui/ar/RoomLabel'
-import { declutter, LABEL_H, labelWidth, rankOf, SCREEN_HZ, screenPositions, tagWidth, type Box, type ScreenPoint, type TagBox } from '@/ui/ar/screenPositions'
+import { declutter, LABEL_H, labelWidth, placedBox, rankOf, SCREEN_HZ, screenPositions, tagWidth, type Box, type ScreenPoint, type TagBox } from '@/ui/ar/screenPositions'
 import type { Quality } from './bot/materials'
 import { Building } from './building/Building'
 import { WALL_H } from './building/cutaway'
@@ -66,8 +66,8 @@ const atOwnDesk = (spot: Seat, desk: Seat | undefined) => !!desk && spot.pos[0] 
 const pathLength = (path: Vec3[]) => path.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - path[i - 1][0], p[2] - path[i - 1][2]) : 0), 0)
 
 /**
- * Where every bot goes (placeBots), plus the bench case of §7 placement leaves out: when the receiver waits on the bench,
- * the giver carries the envelope over and stands in front of it. `staged` holds the handoffs that show.
+ * Where every bot goes (placeBots), plus the handoff placement leaves out: when the receiver is waiting (at its own desk),
+ * the giver carries the envelope over and stands beside it (visitSpot). `staged` holds the handoffs that show.
  */
 function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handoff[], seatedRoomId: string | null) {
   const p = placeBots(snapshot, layout, { now, handoffs, seatedRoomId })
@@ -122,7 +122,16 @@ function ScreenProjector({ anchors, tags, labels }: { anchors: Map<BotId, THREE.
       const w = labelWidth(l.count === undefined ? l.name : `${l.name} · ${l.count}`, phone)
       return p.onScreen ? [{ l: p.x - w / 2, r: p.x + w / 2, t: p.y - LABEL_H, b: p.y }] : []
     })
-    screenPositions.write(points, declutter(boxes, fixed))
+    const span = { l: size.left, r: size.left + size.width }
+    const places = declutter(boxes, fixed, span)
+    // how far each tag slid in from a side to stay on screen (whole px, so a tag re-renders only when it moves a pixel)
+    const shifts: Record<string, number> = {}
+    for (const t of boxes) {
+      const b = placedBox(t, places[t.id], span)
+      const dx = Math.round((b.l + b.r) / 2 - t.x)
+      if (dx) shifts[t.id] = dx
+    }
+    screenPositions.write(points, places, shifts)
   })
   return null
 }

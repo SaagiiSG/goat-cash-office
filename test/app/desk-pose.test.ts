@@ -55,35 +55,64 @@ describe('a waiting bot from far', () => {
   const name = 'Зар байршуулагч' // the longest built-in name
   const V = (p: readonly number[]) => new THREE.Vector3(p[0], p[1], p[2])
 
-  it.each([
-    ['desktop', 1440, 900],
-    ['phone', 390, 844],
-  ])('on a %s at the widest distance the camera allows, the waiting bot in the farthest wing keeps its whole pill however crowded', (_, w, h) => {
-    expect(Object.keys(layout.desks)).toHaveLength(24)
-    // the overview's way of looking, backed off as far as the member can zoom out
+  /** Every desk's tag anchor on a w×h screen, for the overview's way of looking at the widest distance the camera reaches. */
+  function project(w: number, h: number) {
+    // the farther of the overview's own distance (setLookAt isn't clamped: a phone sits ~104 m back) and the zoom-out limit
     const { pos, target } = cameraTarget({ kind: 'overview' }, layout, { aspect: w / h, fov: 40, heightShare: 1 })
-    const cam = new THREE.PerspectiveCamera(40, w / h, 0.5, 200)
-    cam.position.copy(V(target).addScaledVector(V(pos).sub(V(target)).normalize(), OVERVIEW_LIMITS.maxDistance))
+    const cam = new THREE.PerspectiveCamera(40, w / h, 0.5, 300)
+    const dist = Math.max(V(pos).distanceTo(V(target)), OVERVIEW_LIMITS.maxDistance)
+    cam.position.copy(V(target).addScaledVector(V(pos).sub(V(target)).normalize(), dist))
     cam.lookAt(V(target))
     cam.updateMatrixWorld()
-    // every bot's tag anchor at its desk, projected as ScreenProjector does
-    const points = Object.entries(layout.desks).map(([id, d]) => {
+    // projected as ScreenProjector does
+    return Object.entries(layout.desks).map(([id, d]) => {
       const a = new THREE.Vector3(d.pos[0], TAG_Y.seated, d.pos[2])
       const depth = a.distanceTo(cam.position)
       const v = a.project(cam)
       return { id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, depth, on: Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 }
     })
-    const seen = points.filter((p) => p.on && p.x - tagWidth(name, true) / 2 >= 0 && p.x + tagWidth(name, true) / 2 <= w)
-    const far = seen.reduce((a, b) => (b.depth > a.depth ? b : a))
+  }
+  /** Declutter with `waiting` waiting and the rest taking turns working and idle, all with the longest name; the waiting tag's box. */
+  function waitingBox(points: ReturnType<typeof project>, waiting: string, w: number) {
+    const span = { l: 0, r: w }
     const tags: TagBox[] = points.filter((p) => p.on).map((p, i) => {
-      const s: DisplayStatus = p === far ? 'waiting' : i % 2 ? 'idle' : 'working'
+      const s: DisplayStatus = p.id === waiting ? 'waiting' : i % 2 ? 'idle' : 'working'
       return { id: p.id, x: p.x, y: p.y, depth: p.depth, rank: rankOf(s, false), w: tagWidth(name, s === 'waiting') }
     })
-    const place = declutter(tags)[far.id]
-    const box = placedBox(tags.find((t) => t.id === far.id)!, place)
+    const place = declutter(tags, [], span)[waiting]
+    return { place, box: placedBox(tags.find((t) => t.id === waiting)!, place, span) }
+  }
+
+  it.each([
+    ['desktop', 1440, 900],
+    ['phone', 390, 844],
+  ])('on a %s at the widest distance the camera reaches, the waiting bot in the farthest wing keeps its whole pill however crowded', (_, w, h) => {
+    expect(Object.keys(layout.desks)).toHaveLength(24)
+    const points = project(w, h)
+    expect(points.every((p) => p.on)).toBe(true) // the whole office is in view
+    const far = points.reduce((a, b) => (b.depth > a.depth ? b : a))
+    const { place, box } = waitingBox(points, far.id, w)
     expect(place).toBeGreaterThanOrEqual(0) // the whole pill, never shrunk to its dot
     expect(box.b - box.t).toBeGreaterThanOrEqual(TAG_H) // 24 px tall at any zoom
     expect(box.r - box.l).toBeCloseTo(tagWidth(name, true)) // the name and "хүлээж байна" both show
     expect(box.t).toBeGreaterThanOrEqual(0)
+  })
+
+  it('on a 390×844 phone at its overview, a waiting pill at any desk stays inside the screen, and its stem still lands on its bot', () => {
+    const points = project(390, 844)
+    for (const p of points) {
+      const { place, box } = waitingBox(points, p.id, 390)
+      expect(place, p.id).toBeGreaterThanOrEqual(0)
+      expect(box.l, `${p.id} left edge`).toBeGreaterThanOrEqual(0)
+      expect(box.r, `${p.id} right edge`).toBeLessThanOrEqual(390)
+      // the stem drops from the pill at the bot's own x
+      expect(p.x, `${p.id} pointer`).toBeGreaterThanOrEqual(box.l)
+      expect(p.x, `${p.id} pointer`).toBeLessThanOrEqual(box.r)
+    }
+  })
+
+  it('on a desktop overview no tag slides: every waiting pill stays centred on its bot', () => {
+    const points = project(1440, 900)
+    for (const p of points) expect((waitingBox(points, p.id, 1440).box.l + waitingBox(points, p.id, 1440).box.r) / 2, p.id).toBeCloseTo(p.x)
   })
 })

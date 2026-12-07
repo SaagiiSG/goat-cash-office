@@ -19,15 +19,19 @@ export const dotLift = (place: number): number => -1 - place
 
 let points: ReadonlyMap<string, ScreenPoint> = new Map()
 let places: Readonly<Record<string, number>> = {}
+let shifts: Readonly<Record<string, number>> = {}
 const listeners = new Set<() => void>()
 
 /** Where every bot's tag sits on screen. The scene writes; overlays read without re-rendering the scene. */
 export const screenPositions = {
   get: (id: string): ScreenPoint | undefined => points.get(id),
   place: (id: string): number => places[id] ?? 0,
-  write(next: ReadonlyMap<string, ScreenPoint>, nextPlaces: Readonly<Record<string, number>>) {
+  /** px a tag slides sideways to stay on screen (its stem stays on its bot); 0 for most. */
+  shift: (id: string): number => shifts[id] ?? 0,
+  write(next: ReadonlyMap<string, ScreenPoint>, nextPlaces: Readonly<Record<string, number>>, nextShifts: Readonly<Record<string, number>> = {}) {
     points = next
     places = nextPlaces
+    shifts = nextShifts
     for (const f of listeners) f()
   },
   subscribe(f: () => void): () => void {
@@ -38,6 +42,8 @@ export const screenPositions = {
 
 /** A tag's place (see dotLift); re-renders only when it changes. */
 export const useTagPlace = (id: string): number => useSyncExternalStore(screenPositions.subscribe, () => screenPositions.place(id))
+/** A tag's sideways slide; re-renders only when it changes. */
+export const useTagShift = (id: string): number => useSyncExternalStore(screenPositions.subscribe, () => screenPositions.shift(id))
 
 // Declutter (spec §9 leaves it to the builder): tags claim screen space by rank, nearest first. A tag that would cover
 // a claimed one climbs up to its rank's number of tag heights; urgent ones stay full even if still covered, the rest
@@ -70,27 +76,32 @@ export const LABEL_H = 22 // a room label: 16 px line, 2 px padding top and bott
 /** shortcut: an estimate from the character count, like tagWidth; measure if tags start to cover labels. */
 export const labelWidth = (text: string, phone: boolean): number => Math.min(phone ? 128 : 240, phone ? 12 + 6.7 * text.length : 16 + 7.4 * text.length)
 
-/** Where a tag at this place sits on screen. */
-export function placedBox(tag: Pick<TagBox, 'x' | 'y' | 'w'>, place: number): Box {
+const EDGE_GAP = 6 // px a tag keeps from the screen's sides
+/** The screen's left and right, in the tags' x. */
+export type Span = { l: number; r: number }
+
+/** Where a tag at this place sits on screen. Given the screen's span, a tag that would cross a side slides in; its stem stays on its bot. */
+export function placedBox(tag: Pick<TagBox, 'x' | 'y' | 'w'>, place: number, span?: Span): Box {
   const [w, h, lift] = place < 0 ? [DOT_SIZE, DOT_SIZE, dotLift(place)] : [tag.w, TAG_H, place]
-  return { l: tag.x - w / 2, r: tag.x + w / 2, t: tag.y - h - lift, b: tag.y - lift }
+  const x = span ? Math.min(Math.max(tag.x, span.l + EDGE_GAP + w / 2), span.r - EDGE_GAP - w / 2) : tag.x
+  return { l: x - w / 2, r: x + w / 2, t: tag.y - h - lift, b: tag.y - lift }
 }
 
-/** fixed: the room labels' boxes (spec §9: a label above each room). They never move, so tags claim around them. */
-export function declutter(tags: TagBox[], fixed: Box[] = []): Record<string, number> {
+/** fixed: the room labels' boxes (spec §9: a label above each room). They never move, so tags claim around them. span: see placedBox. */
+export function declutter(tags: TagBox[], fixed: Box[] = [], span?: Span): Record<string, number> {
   const claimed: (Box & { dot: boolean })[] = fixed.map((b) => ({ ...b, dot: false }))
   const out: Record<string, number> = {}
   const hit = (me: Box, dot = false) => claimed.find((c) => !(dot && c.dot) && me.l < c.r + GAP && c.l < me.r + GAP && me.t < c.b + GAP && c.t < me.b + GAP)
   for (const tag of [...tags].sort((a, b) => a.rank - b.rank || a.depth - b.depth)) {
     let step = 0
-    while (hit(placedBox(tag, step * (TAG_H + GAP))) && step < LIFTS[tag.rank]) step++
+    while (hit(placedBox(tag, step * (TAG_H + GAP), span)) && step < LIFTS[tag.rank]) step++
     let place = step * (TAG_H + GAP)
-    if (tag.rank >= 3 && hit(placedBox(tag, place))) {
+    if (tag.rank >= 3 && hit(placedBox(tag, place, span))) {
       // the dot climbs just over each tag it would cover, so it never sits on a name
       place = dotLift(0)
-      for (let c = hit(placedBox(tag, place), true); c; c = hit(placedBox(tag, place), true)) place = dotLift(tag.y - c.t + GAP)
+      for (let c = hit(placedBox(tag, place, span), true); c; c = hit(placedBox(tag, place, span), true)) place = dotLift(tag.y - c.t + GAP)
     }
-    claimed.push({ ...placedBox(tag, place), dot: place < 0 })
+    claimed.push({ ...placedBox(tag, place, span), dot: place < 0 })
     out[tag.id] = place
   }
   return out

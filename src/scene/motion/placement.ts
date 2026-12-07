@@ -3,7 +3,11 @@ import type { Snapshot, Task } from '@shared/protocol'
 import type { Layout, RoomPlan, Seat, TablePlan } from '@/scene/building/layout'
 import { displayStatus } from '@/state/derive'
 
-/** Where every bot goes (spec §7, §8, §13). Pure: same input, same output; ties follow the snapshot's bot order. */
+/**
+ * Where every bot goes (spec §7, §8, §13). Pure: same input, same output; ties follow the snapshot's bot order.
+ * §7's waiting-on-the-bench and idle-in-the-lounge are replaced by the desks rule: every arrived bot sits at its own desk
+ * unless a meeting, a handoff or the gathering claims it (grokbotoffice/docs/2026-12-06-desks-design.md).
+ */
 export interface Meeting { key: string; roomId: string; botIds: string[]; kind: 'handoff' | 'with' }
 export interface PlaceContext { now: number; handoffs: { key: string; from: string; to: string }[]; seatedRoomId: string | null }
 export interface Placement { spot: Record<string, Seat & { seated: boolean }>; meetings: Meeting[] }
