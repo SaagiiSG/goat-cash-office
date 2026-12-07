@@ -177,9 +177,9 @@ describe('bot kit', () => {
     })
   })
 
-  it('copies every office script into the shared workspace, on install and on update', () => {
+  it('copies every office script into the shared workspace, on install, on update and when already current', () => {
     const copies = setupSkill.split('\n').filter((l) => l.startsWith('cp ') && l.includes('goat-office-report/'))
-    expect(copies).toHaveLength(2)
+    expect(copies).toHaveLength(3)
     for (const line of copies) for (const s of scripts) expect(line, s).toContain(`goat-office-report/${s}`)
   })
 
@@ -359,5 +359,15 @@ describe('bot kit', () => {
     expect(researcher).toMatch(/memory and research/i)
     expect(researcher).toMatch(/never (make|invent)/i)
     expect(researcher).toContain('"main"')
+  })
+
+  it('the Lead update refreshes the bot copy even when the office is already current, without deploying', () => {
+    const update = section(setupSkill, '## Update ("оффисоо шинэчил")', '\n## ')
+    const [, current] = update.split('If the office is already on the newest tag')
+    expect(current, 'equal-version case').toBeDefined()
+    expect(current).toContain('git checkout --quiet "$(git tag --sort=-v:refname | head -1)"')
+    expect(current).toContain('customers.sh')
+    expect(current).not.toContain('npm run deploy')
+    expect(current).not.toMatch(/Cloudflare token again/)
   })
 })

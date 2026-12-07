@@ -234,6 +234,17 @@ cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report
 
 and tell the member the new version number. Without git, download the tarball as in step 2 into a fresh `app`.
 
+If the office is already on the newest tag (it may have been deployed another way, from the member's laptop), don't ask
+for a token and don't deploy. Still refresh the bot copy, so the inbox routine reads the newest skills:
+
+```sh
+cd /workspace/goat-office/app && git checkout --quiet "$(git tag --sort=-v:refname | head -1)"
+cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report/card.sh bot-kit/skills/goat-office-report/hook.sh bot-kit/skills/goat-office-report/grok-link.sh bot-kit/skills/goat-office-report/customers.sh /workspace/goat-office/
+```
+
+and tell the member the office was already current and the bot copy is now refreshed to that version. Without git,
+download the tarball as in step 2 into a fresh `app`, then run the same `cp`.
+
 ## Change the password
 
 `printf '%s' '<new value>' | npx wrangler secret put OFFICE_PASSWORD`
