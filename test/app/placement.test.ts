@@ -80,6 +80,13 @@ describe('meetings', () => {
     expect(p.meetings).toEqual([])
     expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
   })
+  it('a waiting bot listed in a teammate\'s with stays at its desk, and no meeting forms', () => {
+    const bots = [bot('a1', 'Алфа', { status: 'waiting' }), bot('a2', 'Алфа', { status: 'working', taskId: 't1' })]
+    const l = layoutOf(bots)
+    const p = placeBots(snap(bots, [task('t1', 'a2', { with: ['a1'] })]), l, ctx())
+    expect(p.meetings).toEqual([])
+    expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
+  })
   it('two bots that each report the same task id (scoped for the second) still meet', () => {
     const bots = [...A, ...B]
     const l = layoutOf(bots)
