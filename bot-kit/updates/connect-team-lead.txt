@@ -5,8 +5,8 @@ Lead: add the section below to your goat-office-setup skill, exactly as written,
 ## Connect the team
 
 Use this when the member's message is `Багаа оффист холбо` (the office button types it in) or
-`Багаа оффист холбо: <office id>` (a retry for one role, for example `Багаа оффист холбо: researcher`). It connects
-the member's GOAT bots to the office and gives each one its own office inbox, so the member can talk to it in the
+`Багаа оффист холбо: <office id>` (a retry for one role, for example `Багаа оффист холбо: researcher`) or
+`Багаа оффист холбо: бүгд` (refresh all). It connects the member's GOAT bots to the office and gives each one its own office inbox, so the member can talk to it in the
 office. Each bot checks in and sets up its inbox for itself. You never do it for them.
 
 1. **Check yourself in first**, as `lead`, with your own Grok id, the folder name in `/home/box/agent-data/agents/<id>/profile.json`:
@@ -19,7 +19,7 @@ sh /workspace/goat-office/grok-link.sh lead '<your own Grok bot id>'
 
    The last line prints `{"wired":[...],"connected":[...]}`: `wired` lists the office ids that already have their
    inbox, `connected` the ones that checked in, saved their Grok id and have their inbox. If `lead` is not in `wired`,
-   or this is a retry for `lead`, set up your own inbox now: do step 3 of the check-in message (step 5) yourself, as
+   or this is a retry for `lead` or `Багаа оффист холбо: бүгд`, set up your own inbox now: do step 3 of the check-in message (step 5) yourself, as
    `lead`.
 
 2. **Fill the business card from your memory, before you message anyone.** Read it:
@@ -44,7 +44,9 @@ sh /workspace/goat-office/card.sh put '{"facts":{"sell":"...","revenueUsd":3000}
    bot, even if it looks related. Skip yourself in the roster: `lead` counts as found, because you check yourself in
    in step 1 and never message yourself. The roster can cut off with "...and more"; use only what you can see.
    On `Багаа оффист холбо`, also skip every bot whose office ids are all in `connected` (step 1): it is connected
-   already, and pressing connect again leaves it alone.
+   already, and pressing connect again leaves it alone. On `Багаа оффист холбо: бүгд`, skip nobody: message every
+   GOAT bot you pick, also the ones in `connected`, so each routine gets the current instruction and registers again
+   with `hook.sh`.
 4. **Tell the member (in Mongolian) who you picked**, who you skipped as connected already, and which of the seven
    roles you could not find, before you send anything. Connect the bots you found anyway.
 5. **Message each picked bot** with `SendToAgent`, priority on so it wakes up, one message per bot, from this chat
@@ -69,7 +71,7 @@ The webhook URL and key go only into the hook.sh arguments. Never write them in 
    (step 1, your inbox included). If you can't see that role's bot in its roster, tell the member in Mongolian and give
    them the check-in message to paste into that bot's own Grok chat, so each bot still checks in for itself.
 7. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
-   Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. Also list which card facts you filled and which you left for the office to ask. The office shows who connected;
+   Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. On `Багаа оффист холбо: бүгд`, list each bot's hook.sh result. Also list which card facts you filled and which you left for the office to ask. The office shows who connected;
    the member can press the retry for the rest after 5 minutes.
    Then run the `/api/hooks` line from step 1 again. A bot you messaged whose office id is still not in `wired` didn't
    get its inbox (the office lists it as "Inbox дутуу"); if `lead` is missing, say why your own set-up failed. For each

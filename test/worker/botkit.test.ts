@@ -164,16 +164,24 @@ describe('bot kit', () => {
       expect(chatUpdate).toBeDefined()
       expect(chatUpdate).toContain(section(setupSkill, '## Connect the team', '\n## ').trim())
       expect(chatUpdate).toContain('replace the section under the heading "## Connect the team"')
-      expect(chatUpdate).toMatch(/also the ones already in `connected`/)
+      expect(chatUpdate).not.toContain('Once only')
       expect(chatUpdate).toContain('Then reply "added" and do nothing else yet.')
       expect(chatUpdate).toContain('Never print any token, password, webhook URL or webhook key.')
     })
 
+    it('documents `Багаа оффист холбо: бүгд`, which refreshes every bot and ignores `connected`', () => {
+      const all = flat(connect)
+      expect(all).toContain('`Багаа оффист холбо: бүгд`')
+      expect(all).toMatch(/`Багаа оффист холбо: бүгд`[^.]*skip nobody[^.]*also the ones in `connected`/)
+      expect(all).toMatch(/each bot's hook\.sh result/)
+      for (const t of [chatUpdate!, updateFile!]) expect(t).toContain(connect.trim())
+    })
+
     it('tells a live office how to start the upgrade when the connect button is hidden', () => {
       const preface = chatUpdate!.split('\n\nLead:')[0]
-      expect(preface).toContain('write `Багаа оффист холбо` to the Lead yourself')
+      expect(preface).toContain('write `Багаа оффист холбо: бүгд` to the Lead yourself')
       expect(preface).toMatch(/button is hidden when every role already looks connected/)
-      expect(section(lesson, '### Шинэчлэх', '\n### ')).toMatch(/өөрөө `Багаа оффист холбо` гэж бичнэ/)
+      expect(section(lesson, '### Шинэчлэх', '\n### ')).toMatch(/өөрөө `Багаа оффист холбо: бүгд` гэж бичнэ/)
     })
   })
 
