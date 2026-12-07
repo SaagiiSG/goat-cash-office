@@ -299,10 +299,17 @@ describe('glass tokens', () => {
     for (const fg of texts) for (const b of Object.values(backdrops)) expect(contrast(fg, b)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('keeps the waiting pill’s dark text at 4.5:1 or more on its waiting fill', () => {
+  it('keeps the waiting pill’s text and dot at 4.5:1 or more on its fill, in the light and the dark theme', () => {
+    render(<BotTag id="sales" name="Борлуулагч" status="waiting" onClick={() => {}} />)
+    const ink = screen.getByRole('button').className.match(/\[--glass-text:var\((--[\w-]+)\)\]/)![1] // the token the pill really uses
+    const root = css.match(/\n:root \{([\s\S]*?)\n\}/)![1]
     const dark = css.match(/\n\.dark \{([\s\S]*?)\n\}/)![1]
-    const [a, b] = [lum(rgb(token('--status-waiting', dark)).c), lum(rgb(token('--background', dark)).c)].sort((x, y) => y - x)
-    expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5)
+    // a theme's value, else the one it inherits from :root
+    const themed = (name: string, block: string) => (block.match(new RegExp(`\\s${name}:\\s*(oklch\\([^)]*\\))`)) ?? root.match(new RegExp(`\\s${name}:\\s*(oklch\\([^)]*\\))`)))![1]
+    for (const [theme, block] of Object.entries({ light: root, dark })) {
+      const [a, b] = [lum(rgb(themed('--status-waiting', block)).c), lum(rgb(themed(ink, block)).c)].sort((x, y) => y - x)
+      expect((a + 0.05) / (b + 0.05), theme).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('makes glass solid when the system asks for less transparency', () => {

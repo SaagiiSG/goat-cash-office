@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { BotState, Snapshot, Task } from '@shared/protocol'
 import { teamKey } from '@shared/bots'
 import { buildLayout, type Layout, type Seat } from '@/scene/building/layout'
-import { placeBots, type PlaceContext } from '@/scene/motion/placement'
+import { placeBots, visitSpot, type PlaceContext } from '@/scene/motion/placement'
+import { createPlanner, segmentHitsRect } from '@/scene/motion/paths'
 
 const NOW = 1_000_000
 const bot = (id: string, team: string, over: Partial<BotState> = {}): BotState => ({ id, name: id, team, builtIn: false, status: 'idle', updatedAt: NOW, arrived: true, ...over })
@@ -301,5 +302,31 @@ describe('crowding', () => {
     const bots = crowd('idle')
     const l = layoutOf(bots)
     expect(placeBots(snap(bots), l, ctx())).toEqual(placeBots(snap(bots), l, ctx()))
+  })
+})
+
+describe('a handoff to a waiting bot', () => {
+  // four wings with different facings; the 8-bot team has two desk rows
+  const bots = [...['Алфа', 'Алфа', 'Алфа', 'Алфа', 'Алфа', 'Алфа', 'Алфа', 'Алфа'], 'Бета', 'Бета', 'Бета', 'Гамма', 'Гамма', 'Дельта'].map((t, i) => bot(`b${i}`, t, { status: 'waiting' }))
+  const l = layoutOf(bots)
+  const desks = l.furniture.filter((f) => f.kind === 'desk').map((f) => f.rect)
+  const BODY = 0.37 // a standing bot's radius, metres (the shell's 0.435 at BOT_SCALE 0.85)
+  const HELMET = 0.47 // the helmet's fur ring, the widest part: two helmets this far apart from each other's centre just touch
+  const planner = createPlanner(l)
+
+  it('the giver stands clear of every desk and of every seated helmet, faces the waiting bot, and walks there from the wing door without crossing furniture', () => {
+    for (const b of bots) {
+      const seat = placeBots(snap(bots), l, ctx()).spot[b.id]
+      expect(same(seat, l.desks[b.id]), b.id).toBe(true) // waiting at its own desk
+      const v = visitSpot(seat, true)
+      const [x, , z] = v.pos
+      for (const r of desks) expect(x > r.maxX + BODY || x < r.minX - BODY || z > r.maxZ + BODY || z < r.minZ - BODY, `${b.id} clear of desk`).toBe(true)
+      for (const d of Object.values(l.desks)) expect(Math.hypot(x - d.pos[0], z - d.pos[2]), `${b.id} helmets apart`).toBeGreaterThanOrEqual(2 * HELMET)
+      const toBot = Math.atan2(seat.pos[0] - x, seat.pos[2] - z)
+      expect(Math.cos(v.facing - toBot), `${b.id} faces the bot`).toBeCloseTo(1)
+      const door = l.rooms.find((r) => r.kind === 'wing' && r.teamKeys.includes(teamKey(b.team)))!.door.pos
+      const path = planner.planPath(door, v.pos)
+      for (let i = 1; i < path.length; i++) for (const f of l.furniture) expect(segmentHitsRect(path[i - 1], path[i], f.rect), `${b.id} path`).toBe(false)
+    }
   })
 })

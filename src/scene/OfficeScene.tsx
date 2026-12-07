@@ -18,7 +18,7 @@ import { centerOf } from './building/Walls'
 import { Customer } from './Customer'
 import { BotActor, SPEED } from './motion/BotActor'
 import { createPlanner } from './motion/paths'
-import { freshHandoffs, placeBots, type PlaceContext } from './motion/placement'
+import { freshHandoffs, placeBots, visitSpot, type PlaceContext } from './motion/placement'
 import { RoomEnv } from './RoomEnv'
 import { FADE_MS, useFadedLayout } from './useFadedLayout'
 
@@ -54,7 +54,6 @@ export interface OfficeSceneProps {
 }
 
 const HANDOFF_SIT_MS = 6000 // seated at the table: the giver holds the envelope the first half, the receiver the second
-const BENCH_VISIT = 0.8 // the giver stands this far in front of a waiting receiver's bench seat
 
 type Handoff = PlaceContext['handoffs'][number]
 /** A handoff on stage, with the wall-clock times the envelope changes hands and the bots go back. */
@@ -77,8 +76,7 @@ function stage(snapshot: Snapshot, layout: Layout, now: number, handoffs: Handof
     if (staged.has(h.key)) continue
     const [from, to] = [h.from, h.to].map((id) => snapshot.bots.find((b) => b.id === id))
     if (!from?.arrived || !to?.arrived || from === to || displayStatus(to, now) !== 'waiting' || displayStatus(from, now) === 'waiting') continue
-    const { pos, facing } = p.spot[to.id]
-    p.spot[from.id] = { pos: [pos[0] + Math.sin(facing) * BENCH_VISIT, 0, pos[2] + Math.cos(facing) * BENCH_VISIT], facing: facing + Math.PI, seated: false }
+    p.spot[from.id] = { ...visitSpot(p.spot[to.id], atOwnDesk(p.spot[to.id], layout.desks[to.id])), seated: false }
     staged.add(h.key)
   }
   return { ...p, staged }

@@ -11,6 +11,22 @@ export interface Placement { spot: Record<string, Seat & { seated: boolean }>; m
 const MEETING_ROOM = 'meeting'
 const HANDOFF_FRESH_MS = 60_000
 
+const BENCH_VISIT = 0.8 // the giver stands this far in front of a waiting receiver's bench seat
+// Beside a seat at a desk: half a desk pitch to the side and a step back, clear of both desks and of the seated helmets.
+const DESK_VISIT = { side: 0.9, back: 0.4 }
+
+/**
+ * Where a giver stands to hand its envelope to a waiting receiver sitting at `seat`, facing it: at a desk, beside the
+ * receiver on its free hand's side (the desk fills the space in front); on a bench, in front of it.
+ */
+export function visitSpot(seat: Seat, atDesk: boolean): Seat {
+  const { pos, facing } = seat
+  if (!atDesk) return { pos: [pos[0] + Math.sin(facing) * BENCH_VISIT, 0, pos[2] + Math.cos(facing) * BENCH_VISIT], facing: facing + Math.PI }
+  const { side, back } = DESK_VISIT
+  const [x, z] = [pos[0] - Math.cos(facing) * side - Math.sin(facing) * back, pos[2] + Math.sin(facing) * side - Math.cos(facing) * back]
+  return { pos: [x, 0, z], facing: Math.atan2(pos[0] - x, pos[2] - z) }
+}
+
 /**
  * Handoffs that finished since the office opened, keyed by the finished task's id: the first call only remembers what is
  * already done (old handoffs aren't replayed), and one older than a minute is ignored.

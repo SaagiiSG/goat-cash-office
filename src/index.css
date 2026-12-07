@@ -106,6 +106,8 @@
     --status-waiting-fg: oklch(0.5 0.14 55);
     --status-error-fg: oklch(0.5 0.19 27);
     --status-live-fg: oklch(0.47 0.12 150);
+    /* Dark ink on a solid waiting fill (the waiting tag), the same in both themes. */
+    --status-waiting-ink: oklch(0.22 0.02 60);
     /* Floating panels over the live 3D office. */
     --panel: oklch(0.985 0.008 80 / 0.84);
     --panel-border: oklch(1 0 0 / 0.65);

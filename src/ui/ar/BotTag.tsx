@@ -6,7 +6,7 @@ import { dotLift, useTagPlace } from './screenPositions'
 const DOT_BG: Record<DisplayStatus, string> = {
   working: 'bg-status-working',
   idle: 'bg-status-idle',
-  waiting: 'bg-[var(--glass-text)]', // dark on the solid waiting fill
+  waiting: 'bg-[var(--glass-text)]', // the ink, on the solid waiting fill
   error: 'bg-status-error',
   stale: 'bg-status-idle',
 }
@@ -49,7 +49,7 @@ export function BotTag({ id, name, status, lastText, selected, hover, onClick }:
           'glass pointer-events-auto flex items-center gap-1.5 rounded-full text-xs leading-4 font-medium whitespace-nowrap',
           dot ? 'p-1 group-hover:px-2 group-hover:py-1 group-focus-within:px-2 group-focus-within:py-1' : 'px-2 py-1',
           // the one solid pill: among dark glass tags it reads at a glance, however far the camera
-          status === 'waiting' && '[--glass-bg:var(--status-waiting)] [--glass-border:var(--status-waiting)] [--glass-text:var(--background)]',
+          status === 'waiting' && '[--glass-bg:var(--status-waiting)] [--glass-border:var(--status-waiting)] [--glass-text:var(--status-waiting-ink)]',
           status === 'error' && '[--glass-border:var(--status-error)]',
           selected && '[--glass-border:var(--glass-text)]',
         )}
