@@ -74,16 +74,16 @@ function candidates(layout: Layout) {
 const cache = new WeakMap<Layout, ReturnType<typeof candidates>>()
 
 /**
- * Where `count` customer avatars are in the hall. Pure and deterministic; a new one never moves the earlier ones. The first
- * walks the customer loop (with reduced motion it holds a still spot instead); the rest take turns: a hall sofa seat, then
- * a standing spot with a phone, each clear of every door, member chair and the loop, apart from each other, and off the
- * bots' lanes as far as the hall allows.
+ * Where `count` customer avatars are in the hall. Pure and deterministic; a new one never moves the earlier ones. The first,
+ * when it is the main customer, walks the customer loop (with reduced motion it holds a still spot instead); the rest, and
+ * every one when there is no main, take turns: a hall sofa seat, then a standing spot with a phone, each clear of every
+ * door, member chair and the loop, apart from each other, and off the bots' lanes as far as the hall allows.
  */
-export function customerSpots(layout: Layout, count: number, reducedMotion: boolean): CustomerSpot[] {
+export function customerSpots(layout: Layout, count: number, { main, reducedMotion }: { main: boolean; reducedMotion: boolean }): CustomerSpot[] {
   if (count <= 0) return []
   const c = cache.get(layout) ?? candidates(layout)
   cache.set(layout, c)
-  const spots: CustomerSpot[] = reducedMotion ? [] : [{ pos: layout.customerLoop[0], facing: 0, action: 'walk' }]
+  const spots: CustomerSpot[] = main && !reducedMotion ? [{ pos: layout.customerLoop[0], facing: 0, action: 'walk' }] : []
   const loop = layout.customerLoop
   const loopMiddle: Vec3 = [loop.reduce((x, p) => x + p[0], 0) / loop.length, 0, loop.reduce((z, p) => z + p[2], 0) / loop.length]
   // the walker counts as standing in the middle of its loop

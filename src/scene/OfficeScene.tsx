@@ -153,7 +153,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
   const placement = stage(snapshot, layout, now, live, seatRoomId)
   const anchors = useMemo(() => new Map<BotId, THREE.Object3D>(), [])
   const customers = hallCustomers(snapshot)
-  const customerAt = customerSpots(layout, customers.length, reducedMotion)
+  const customerAt = customerSpots(layout, customers.length, { main: !!customers[0]?.main, reducedMotion })
   // Tags and room labels render here: a fixed target, since drei Html remounts (and can lose its content) when its default target changes
   const overlay = useRef<HTMLDivElement>(null!)
   const tags = Object.fromEntries(

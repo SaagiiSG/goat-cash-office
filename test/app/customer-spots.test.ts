@@ -62,8 +62,8 @@ describe.each(CASES)('customerSpots on %s', (_name, input, laneClear) => {
     for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) expect(flat(spots[i].pos, spots[j].pos), `${i} and ${j} apart`).toBeGreaterThanOrEqual(1.2)
   }
 
-  it('places all 6: the first walks the loop, every other one holds a still spot off the lanes, doors and member seats', () => {
-    const spots = customerSpots(layout, MAX_CUSTOMERS, false)
+  it('places all 6: the main walks the loop, every other one holds a still spot off the lanes, doors and member seats', () => {
+    const spots = customerSpots(layout, MAX_CUSTOMERS, { main: true, reducedMotion: false })
     expect(spots).toHaveLength(MAX_CUSTOMERS)
     expect(spots[0].action).toBe('walk')
     expect(spots[0].pos).toEqual(layout.customerLoop[0])
@@ -72,25 +72,33 @@ describe.each(CASES)('customerSpots on %s', (_name, input, laneClear) => {
   })
 
   it('with reduced motion nobody walks: all six are still, and clear', () => {
-    const spots = customerSpots(layout, 6, true)
+    const spots = customerSpots(layout, 6, { main: true, reducedMotion: true })
     expect(spots).toHaveLength(6)
     expect(spots.map((s) => s.action)).not.toContain('walk')
     expectClear(spots)
   })
 
+  it('with no main customer nobody walks: the other kinds sit or stand, clear', () => {
+    const spots = customerSpots(layout, 3, { main: false, reducedMotion: false })
+    expect(spots).toHaveLength(3)
+    expect(spots.map((s) => s.action)).not.toContain('walk')
+    expectClear(spots)
+  })
+
   it('a new profile never moves the ones already there', () => {
-    for (const reduced of [false, true]) expect(customerSpots(layout, 3, reduced)).toEqual(customerSpots(layout, 6, reduced).slice(0, 3))
+    for (const main of [true, false])
+      for (const reducedMotion of [false, true]) expect(customerSpots(layout, 3, { main, reducedMotion })).toEqual(customerSpots(layout, 6, { main, reducedMotion }).slice(0, 3))
   })
 })
 
 describe('customerSpots', () => {
   it('in the GOAT office some sit on a hall sofa and some stand with a phone', () => {
-    const actions = customerSpots(buildLayout(GOAT), 6, false).map((s) => s.action)
+    const actions = customerSpots(buildLayout(GOAT), 6, { main: true, reducedMotion: false }).map((s) => s.action)
     expect(actions).toContain('sit')
     expect(actions).toContain('phone')
   })
   it('places nobody for no profiles', () => {
-    expect(customerSpots(buildLayout(GOAT), 0, false)).toEqual([])
+    expect(customerSpots(buildLayout(GOAT), 0, { main: true, reducedMotion: false })).toEqual([])
   })
 })
 
