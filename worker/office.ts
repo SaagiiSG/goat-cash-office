@@ -395,7 +395,7 @@ export class Office extends DurableObject<Env> {
       this.setKv('onboarding', 'asking')
       this.broadcast({ type: 'onboarding', state: 'asking' })
     }
-    const sent = await sendToLead(this.env, { type: 'onboarding', officeUrl: req.headers.get('x-origin') ?? '' }, this.leadTimeoutMs)
+    const sent = await sendToLead(this.env, { type: 'onboarding', officeUrl: req.headers.get('x-origin') ?? '' }, this.leadTimeoutMs, this.hook('lead'))
     return Response.json({ sent: sent.ok })
   }
 

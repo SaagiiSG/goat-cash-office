@@ -220,6 +220,22 @@ describe('business card and onboarding', () => {
     expect((await runInDurableObject(stub(), (o: Office) => o.snapshot())).onboarding).toBe('asking')
   })
 
+  it("sends onboarding to the Lead's own inbox when it has one, else to the webhook secret", async () => {
+    const spy = grokCalls().mockResolvedValue(new Response(null, { status: 200 }))
+    await call('/onboarding/start', 'POST', {})
+    expect(String(spy.mock.calls.at(-1)![0])).toBe('https://grok.test/hook')
+    await call('/hooks', 'PUT', { bot: 'lead', url: 'https://grok.test/lead-inbox', key: 'lead-key' }, 'bot')
+    try {
+      await call('/onboarding/start', 'POST', {})
+      const [url, init] = spy.mock.calls.at(-1)!
+      expect(String(url)).toBe('https://grok.test/lead-inbox')
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer lead-key')
+      expect(JSON.parse(String(init?.body))).toEqual({ type: 'onboarding', officeUrl: 'https://office.test' })
+    } finally {
+      await runInDurableObject(stub(), (o: Office) => void o.ctx.storage.sql.exec("DELETE FROM kv WHERE key = 'hook:lead'"))
+    }
+  })
+
   it('records facts from the Lead with source lead and does not walk the Researcher in (arrival is by reporting)', async () => {
     expect((await call('/card', 'PUT', { facts: { sell: 'Арьсан цүнх', channel: 'FB/IG', country: 'Монгол' } }, 'bot')).status).toBe(200)
     const { snapshot, source } = await runInDurableObject(stub(), (o: Office) => ({

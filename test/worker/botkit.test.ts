@@ -43,8 +43,9 @@ describe('bot kit', () => {
     const connect = section(setupSkill, '## Connect the team', '\n## ')
     const checkin = connect.match(/```text\n(GOAT office check-in[\s\S]*?)```/)?.[1] ?? ''
 
-    it('points every kit text at the one routine file, never at the 4 Dec texts', () => {
+    it('keeps one routine file, and every kit text points at it, never at the 4 Dec texts', () => {
       expect(routine).not.toBe('')
+      expect(Object.keys(import.meta.glob('../../bot-kit/**/*inbox-routine*'))).toEqual(['../../bot-kit/office-inbox-routine.md'])
       const texts = { ...bots, setupSkill, reportSkill, updateFile: updateFile ?? '', chatUpdate: chatUpdate ?? '' }
       for (const [name, t] of Object.entries(texts)) expect(t, name).not.toMatch(/bot-inbox-routine|lead-inbox-routine|GROK_WEBHOOK/)
     })
@@ -124,6 +125,15 @@ describe('bot kit', () => {
       const own = section(reportSkill, '## Add your own bot', '\n## ')
       expect(own).toContain(ROUTINE_LINE)
       expect(own).toContain('hook.sh')
+      expect(lesson.split('### Өөрийн bot нэмэх')[1].split('\n### ')[0]).toContain(ROUTINE_LINE)
+    })
+
+    it('has a lesson where talking happens in the office and Grok opens only to approve', () => {
+      expect(lesson).not.toMatch(/Ярих нь Grok дээр|Grok чат таны мессеж бичигдсэн нээгдэнэ|Grok дээр тэр bot-ын чат бичигдсэн/)
+      expect(section(lesson, '### 5. Оффисоо нээх', '\n### ')).toMatch(/хариу нь оффист ирнэ/)
+      expect(section(lesson, '### 5. Оффисоо нээх', '\n### ')).toContain('Inbox дутуу')
+      expect(lesson).toMatch(/Grok зөвхөн \*\*Grok-д зөвшөөрөх\*\*/)
+      expect(section(lesson, '### Зөвшөөрөл', '\n### ')).toMatch(/Mac/)
     })
 
     it('ships office-chat-lead.txt: the Connect section verbatim, and one refresh of every routine', () => {
