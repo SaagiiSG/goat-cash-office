@@ -34,19 +34,31 @@ describe('placeBots priority', () => {
     expect(p.spot.a1.pos).toEqual(l.outside)
     expect(p.spot.a1.seated).toBe(false)
   })
-  it('waiting goes to the bench in bot order', () => {
+  it('waiting sits at its own desk', () => {
     const bots = A.map((b) => ({ ...b, status: 'waiting' as const }))
     const l = layoutOf(bots)
     const p = placeBots(snap(bots), l, ctx())
-    bots.forEach((b, i) => expect(p.spot[b.id].pos).toEqual(l.bench[i].pos))
-    expect(p.spot.a1.seated).toBe(true)
+    for (const b of bots) {
+      expect(p.spot[b.id].pos).toEqual(l.desks[b.id].pos)
+      expect(p.spot[b.id].seated).toBe(true)
+      expect(isAt(p.spot[b.id], l.bench)).toBe(false)
+    }
   })
-  it('working, error and stale sit at their desk; idle goes to the lounge', () => {
+  it('a state change keeps the same chair', () => {
+    const l = layoutOf([bot('a1', 'Алфа')])
+    const at = (status: BotState['status']) => placeBots(snap([bot('a1', 'Алфа', { status })]), l, ctx()).spot.a1
+    const first = at('idle')
+    for (const s of ['working', 'waiting', 'error'] as const) {
+      expect(at(s).pos).toEqual(first.pos)
+      expect(at(s).facing).toEqual(first.facing)
+    }
+  })
+  it('working, error, stale and idle all sit at their own desk', () => {
     const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа', { status: 'error' }), bot('a3', 'Алфа', { status: 'working', updatedAt: NOW - 700_000 }), bot('a4', 'Алфа')]
     const l = layoutOf(bots)
     const p = placeBots(snap(bots), l, ctx())
-    for (const id of ['a1', 'a2', 'a3']) expect(p.spot[id].pos).toEqual(l.desks[id].pos)
-    expect(p.spot.a4.pos).toEqual(l.lounge[0].pos)
+    for (const id of ['a1', 'a2', 'a3', 'a4']) expect(p.spot[id].pos).toEqual(l.desks[id].pos)
+    for (const b of bots) expect(isAt(p.spot[b.id], l.lounge)).toBe(false)
   })
   it('a bot whose team changed sits in its new wing', () => {
     const bots = [bot('a1', 'Алфа', { status: 'working' }), bot('a2', 'Алфа'), bot('b1', 'Бета')]
@@ -66,7 +78,7 @@ describe('meetings', () => {
     const l = layoutOf(bots)
     const p = placeBots(snap(bots, [task('t1', 'a1', { status: 'waiting', with: ['a2'] })]), l, ctx())
     expect(p.meetings).toEqual([])
-    expect(p.spot.a1.pos).toEqual(l.bench[0].pos)
+    expect(p.spot.a1.pos).toEqual(l.desks.a1.pos)
   })
   it('two bots that each report the same task id (scoped for the second) still meet', () => {
     const bots = [...A, ...B]
@@ -198,25 +210,6 @@ describe('handoff seating', () => {
   })
 })
 
-describe('the lounge', () => {
-  it('spreads idle bots over the sofa groups', () => {
-    const bots = [...Array.from({ length: 4 }, (_, i) => bot(`w${i}`, 'Алфа', { status: 'working' })), ...Array.from({ length: 4 }, (_, i) => bot(`i${i}`, 'Бета'))]
-    const l = layoutOf(bots)
-    const tables = l.furniture.filter((f) => f.kind === 'coffee-table').map((f) => [(f.rect.minX + f.rect.maxX) / 2, (f.rect.minZ + f.rect.maxZ) / 2])
-    expect(tables.length).toBeGreaterThanOrEqual(2)
-    const p = placeBots(snap(bots), l, ctx())
-    const perGroup = new Map<number, number>()
-    for (const id of ['i0', 'i1', 'i2', 'i3']) {
-      const s = p.spot[id]
-      expect(isAt(s, l.lounge)).toBe(true)
-      const g = tables.map(([x, z]) => Math.hypot(s.pos[0] - x, s.pos[2] - z)).reduce((best, d, k, all) => (d < all[best] ? k : best), 0)
-      perGroup.set(g, (perGroup.get(g) ?? 0) + 1)
-    }
-    expect(Math.max(...perGroup.values())).toBeLessThanOrEqual(Math.ceil(4 / tables.length))
-    expect(new Set(['i0', 'i1', 'i2', 'i3'].map((id) => p.spot[id].pos.join())).size).toBe(4)
-  })
-})
-
 describe('the team gathers', () => {
   it('only idle bots of the seated wing move to the table', () => {
     const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа', { status: 'working' }), bot('b1', 'Бета'), bot('a3', 'Алфа', { arrived: false })]
@@ -225,7 +218,7 @@ describe('the team gathers', () => {
     const p = placeBots(snap(bots), l, ctx({ seatedRoomId: w.id }))
     expect(isAt(p.spot.a1, w.table!.chairs)).toBe(true)
     expect(p.spot.a2.pos).toEqual(l.desks.a2.pos)
-    expect(p.spot.b1.pos).toEqual(l.lounge[0].pos)
+    expect(p.spot.b1.pos).toEqual(l.desks.b1.pos)
     expect(p.spot.a3.pos).toEqual(l.outside)
   })
   // Chairs across the table face the member; `sideways` is the distance from the member's line to the screen.
@@ -263,10 +256,18 @@ describe('the team gathers', () => {
       expect(new Set(gathered.map((s) => s.pos.join())).size).toBe(idle)
     }
   })
+  it('gathering still pulls idle bots of the seated wing, never waiting ones', () => {
+    const bots = [bot('a1', 'Алфа'), bot('a2', 'Алфа', { status: 'waiting' })]
+    const l = layoutOf(bots)
+    const w = room(l, l.roomOfTeam[teamKey('Алфа')])
+    const p = placeBots(snap(bots), l, ctx({ seatedRoomId: w.id }))
+    expect(isAt(p.spot.a1, [...w.table!.chairs, ...w.table!.guestChairs])).toBe(true)
+    expect(p.spot.a2.pos).toEqual(l.desks.a2.pos)
+  })
   it('seated in the meeting room gathers nobody', () => {
     const l = layoutOf(A)
     const p = placeBots(snap(A), l, ctx({ seatedRoomId: 'meeting' }))
-    A.forEach((b, i) => expect(p.spot[b.id].pos).toEqual(l.lounge[i].pos))
+    A.forEach((b) => expect(p.spot[b.id].pos).toEqual(l.desks[b.id].pos))
   })
 })
 

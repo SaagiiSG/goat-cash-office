@@ -54,14 +54,15 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
   const meetings: Meeting[] = []
   const claimed = new Set<string>()
 
-  // 1. Not arrived, 2. waiting: fixed before any meeting can claim them.
+  // 1. Not arrived, 2. waiting (at its own desk; the bench only if it has none): fixed before any meeting can claim them.
   let bench = 0
   for (const b of bots) {
     if (!b.arrived) {
       spot[b.id] = { pos: layout.outside, facing: Math.PI, seated: false }
       claimed.add(b.id)
     } else if (status.get(b.id) === 'waiting') {
-      spot[b.id] = { ...layout.bench[Math.min(bench++, layout.bench.length - 1)], seated: true }
+      const own = layout.desks[b.id]
+      spot[b.id] = { ...(own ?? layout.bench[Math.min(bench++, layout.bench.length - 1)]), seated: true }
       claimed.add(b.id)
     }
   }
@@ -129,30 +130,17 @@ export function placeBots(snapshot: Snapshot, layout: Layout, ctx: PlaceContext)
     if (ids.length >= 2) meet(t.id, 'with', t.bot, ids)
   }
 
-  // 5-7. The rest: gather (the next free chair in gather order), desk, lounge.
+  // 5-7. The rest: gather (the next free chair in gather order), else its own desk; the lounge only for a bot with no desk.
   const gatherRoom = ctx.seatedRoomId && roomPlan(ctx.seatedRoomId)?.kind === 'wing' ? roomPlan(ctx.seatedRoomId) : undefined
   const gatherSeats = gatherRoom?.table ? gatherOrder(gatherRoom.table) : []
-  // Idle bots spread over the sofa groups: each coffee table's first seat in turn, then each one's second, and so on.
-  const coffee = layout.furniture.filter((f) => f.kind === 'coffee-table').map((f) => [(f.rect.minX + f.rect.maxX) / 2, (f.rect.minZ + f.rect.maxZ) / 2])
-  const away = (seat: Seat, k: number) => Math.hypot(seat.pos[0] - coffee[k][0], seat.pos[2] - coffee[k][1])
-  const inGroup = new Map<number, number>()
-  const loungeSeats = layout.lounge
-    .map((seat) => {
-      const g = coffee.reduce((best, _, k) => (away(seat, k) < away(seat, best) ? k : best), 0)
-      const k = inGroup.get(g) ?? 0
-      inGroup.set(g, k + 1)
-      return { seat, g, k }
-    })
-    .sort((a, b) => a.k - b.k || a.g - b.g)
-    .map((x) => x.seat)
   let lounge = 0
   for (const b of bots) {
     if (claimed.has(b.id)) continue
     const s = status.get(b.id)
     const chair = gatherSeats.find(isFree)
     if (s === 'idle' && gatherRoom && roomOf(b.id) === gatherRoom.id && chair) spot[b.id] = take(chair, true)
-    else if (s !== 'idle' && layout.desks[b.id]) spot[b.id] = { ...layout.desks[b.id], seated: true }
-    else spot[b.id] = { ...loungeSeats[Math.min(lounge++, loungeSeats.length - 1)], seated: true }
+    else if (layout.desks[b.id]) spot[b.id] = { ...layout.desks[b.id], seated: true }
+    else spot[b.id] = { ...layout.lounge[Math.min(lounge++, layout.lounge.length - 1)], seated: true }
   }
   return { spot, meetings }
 }
