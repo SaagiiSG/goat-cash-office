@@ -164,22 +164,30 @@ describe('bot kit', () => {
       expect(chatUpdate).toBeDefined()
       expect(chatUpdate).toContain(section(setupSkill, '## Connect the team', '\n## ').trim())
       expect(chatUpdate).toContain('replace the section under the heading "## Connect the team"')
-      expect(chatUpdate).toMatch(/also the ones already in `connected`/)
+      expect(chatUpdate).not.toContain('Once only')
       expect(chatUpdate).toContain('Then reply "added" and do nothing else yet.')
       expect(chatUpdate).toContain('Never print any token, password, webhook URL or webhook key.')
     })
 
+    it('documents `Багаа оффист холбо: бүгд`, which refreshes every bot and ignores `connected`', () => {
+      const all = flat(connect)
+      expect(all).toContain('`Багаа оффист холбо: бүгд`')
+      expect(all).toMatch(/`Багаа оффист холбо: бүгд`[^.]*skip nobody[^.]*also the ones in `connected`/)
+      expect(all).toMatch(/each bot's hook\.sh result/)
+      for (const t of [chatUpdate!, updateFile!]) expect(t).toContain(connect.trim())
+    })
+
     it('tells a live office how to start the upgrade when the connect button is hidden', () => {
       const preface = chatUpdate!.split('\n\nLead:')[0]
-      expect(preface).toContain('write `Багаа оффист холбо` to the Lead yourself')
+      expect(preface).toContain('write `Багаа оффист холбо: бүгд` to the Lead yourself')
       expect(preface).toMatch(/button is hidden when every role already looks connected/)
-      expect(section(lesson, '### Шинэчлэх', '\n### ')).toMatch(/өөрөө `Багаа оффист холбо` гэж бичнэ/)
+      expect(section(lesson, '### Шинэчлэх', '\n### ')).toMatch(/өөрөө `Багаа оффист холбо: бүгд` гэж бичнэ/)
     })
   })
 
-  it('copies every office script into the shared workspace, on install and on update', () => {
+  it('copies every office script into the shared workspace, on install, on update and when already current', () => {
     const copies = setupSkill.split('\n').filter((l) => l.startsWith('cp ') && l.includes('goat-office-report/'))
-    expect(copies).toHaveLength(2)
+    expect(copies).toHaveLength(3)
     for (const line of copies) for (const s of scripts) expect(line, s).toContain(`goat-office-report/${s}`)
   })
 
@@ -359,5 +367,15 @@ describe('bot kit', () => {
     expect(researcher).toMatch(/memory and research/i)
     expect(researcher).toMatch(/never (make|invent)/i)
     expect(researcher).toContain('"main"')
+  })
+
+  it('the Lead update refreshes the bot copy even when the office is already current, without deploying', () => {
+    const update = section(setupSkill, '## Update ("оффисоо шинэчил")', '\n## ')
+    const [, current] = update.split('If the office is already on the newest tag')
+    expect(current, 'equal-version case').toBeDefined()
+    expect(current).toContain('git checkout --quiet "$(git tag --sort=-v:refname | head -1)"')
+    expect(current).toContain('customers.sh')
+    expect(current).not.toContain('npm run deploy')
+    expect(current).not.toMatch(/Cloudflare token again/)
   })
 })
