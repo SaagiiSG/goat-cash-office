@@ -1,4 +1,7 @@
+import { CameraControlsImpl } from '@react-three/drei'
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { aimControls, OVERVIEW_LIMITS } from '@/scene/aimControls'
 import { buildLayout, type Rect } from '@/scene/building/layout'
 import { cameraTarget, overviewDistance } from '@/scene/CameraRig'
 
@@ -103,5 +106,49 @@ describe('cameraTarget', () => {
       const tilt = (c: typeof film) => (c.pos[1] - c.target[1]) / Math.hypot(c.pos[2] - c.target[2], c.pos[0] - c.target[0])
       expect(tilt(film)).toBeLessThan(tilt(over))
     }
+  })
+})
+
+describe('leaving walk mode', () => {
+  CameraControlsImpl.install({ THREE })
+  const layout = buildLayout([team('Стратеги', 2), team('Зах зээл', 2), team('Зар', 3)])
+  const goal = cameraTarget({ kind: 'overview' }, layout, view)
+  // where the walker stood (eye height, in the hall) and looked: turned left and a little down
+  const eye = { pos: [1, 1.5, 3] as [number, number, number], yaw: 0.8, pitch: -0.2 }
+  const looked = new THREE.Vector3(-Math.sin(eye.yaw) * Math.cos(eye.pitch), Math.sin(eye.pitch), -Math.cos(eye.yaw) * Math.cos(eye.pitch))
+  /** What CameraRig mounts when walking ends: fresh orbit controls over the camera the walker left (they assume it looks at the origin). */
+  const handBack = () => {
+    const cam = new THREE.PerspectiveCamera(40, 1.6, 0.1, 200)
+    cam.position.set(...eye.pos)
+    cam.rotation.set(eye.pitch, eye.yaw, 0, 'YXZ')
+    return { cam, c: new CameraControlsImpl(cam) }
+  }
+  const V = (p: readonly number[]) => new THREE.Vector3(p[0], p[1], p[2])
+
+  it('glides out from exactly where the walker stood and looked, then settles on the overview', () => {
+    const { cam, c } = handBack()
+    aimControls(c, goal, { seated: false, reducedMotion: false, from: eye })
+    c.update(1 / 60)
+    expect(cam.getWorldDirection(new THREE.Vector3()).dot(looked)).toBeGreaterThan(0.99) // no snap on the first frame
+    expect(cam.position.distanceTo(V(eye.pos))).toBeLessThan(0.5)
+    for (let i = 0; i < 600; i++) c.update(1 / 60)
+    expect(cam.position.distanceTo(V(goal.pos))).toBeLessThan(0.05)
+    expect(c.getTarget(new THREE.Vector3()).distanceTo(V(goal.target))).toBeLessThan(0.05)
+  })
+
+  it('lands on the overview at once with reduced motion, with its limits back, and zoom and orbit work again', () => {
+    const { cam, c } = handBack()
+    aimControls(c, goal, { seated: false, reducedMotion: true, from: eye })
+    c.update(0)
+    expect(cam.position.distanceTo(V(goal.pos))).toBeLessThan(1e-6)
+    expect(c).toMatchObject(OVERVIEW_LIMITS)
+    const d = c.distance
+    void c.dolly(5, false) // zoom in
+    c.update(0)
+    expect(c.distance).toBeCloseTo(d - 5)
+    const az = c.azimuthAngle
+    void c.rotate(0.5, 0, false) // orbit
+    c.update(0)
+    expect(c.azimuthAngle).toBeCloseTo(az + 0.5)
   })
 })

@@ -1,4 +1,4 @@
-import { Clock, Ellipsis, Film, Moon, Search, Sun, Sunset } from 'lucide-react'
+import { Clock, Ellipsis, Film, Footprints, Moon, Search, Sun, Sunset } from 'lucide-react'
 import type { Snapshot } from '@shared/protocol'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,6 +20,8 @@ export interface TopBarProps {
   locked: boolean
   onToggleLock: () => void
   onFilm: () => void
+  walking: boolean
+  onWalk: () => void
   onSearch: () => void
   onSimulate: () => void
   onHidePanels: () => void
@@ -81,6 +83,11 @@ export function TopBar(p: TopBarProps) {
         </Button>
         <Button type="button" variant="ghost" size="icon-sm" className="rounded-full" onClick={p.onFilm} aria-label={mn.film.on}>
           <Film className="size-4" />
+        </Button>
+        {/* icon-only on a phone, like Search (a label there wraps the office name); filled while walking */}
+        <Button type="button" variant={p.walking ? 'secondary' : 'ghost'} size="sm" className="rounded-full" onClick={p.onWalk} aria-label={p.walking ? mn.walk.off : mn.walk.on}>
+          <Footprints className="size-4" />
+          <span className="hidden md:inline">{p.walking ? mn.walk.off : mn.walk.on}</span>
         </Button>
         <ToggleGroup
           value={[p.timeOfDay]}

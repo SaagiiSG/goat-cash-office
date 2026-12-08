@@ -145,7 +145,7 @@ const approach = (h: number, target: number, dt: number, snap: boolean) => (snap
  * Every wall of the building. The parts below knee height never move and are merged into a few meshes; each wall's
  * upper part is its own group that sinks per frame (no React render) when the camera looks at the room through it.
  */
-export function Walls({ layout, night, quality, reducedMotion }: { layout: Layout; night: boolean; quality: Quality; reducedMotion: boolean }) {
+export function Walls({ layout, night, quality, reducedMotion, walking = false }: { layout: Layout; night: boolean; quality: Quality; reducedMotion: boolean; walking?: boolean }) {
   const hi = quality === 'high'
   const mats = useWallMaterials(night)
   const built = useMemo(() => {
@@ -205,7 +205,7 @@ export function Walls({ layout, night, quality, reducedMotion }: { layout: Layou
     built.walls.forEach((w, i) => {
       const r = refs.current[i]
       if (!r?.upper || !r.cap) return
-      r.h = approach(r.h, wallHeight(w.wall, cam, w.center, built.points), dt, reducedMotion)
+      r.h = approach(r.h, wallHeight(w.wall, cam, w.center, built.points, walking), dt, reducedMotion)
       r.upper.visible = r.h > CUT_H + 0.01
       r.upper.scale.y = Math.max(1e-3, (r.h - CUT_H) / (WALL_H - CUT_H))
       r.cap.position.y = r.h
@@ -244,7 +244,7 @@ export function Walls({ layout, night, quality, reducedMotion }: { layout: Layou
 }
 
 /** Something hung on a wall (a screen, the card board): hidden while that wall is cut down. */
-export function WallMount({ layout, at, reducedMotion, children }: { layout: Layout; at: Vec3; reducedMotion: boolean; children: ReactNode }) {
+export function WallMount({ layout, at, reducedMotion, walking = false, children }: { layout: Layout; at: Vec3; reducedMotion: boolean; walking?: boolean; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null)
   const host = useMemo(() => wallAt(layout, at), [layout, at])
   const points = useMemo(() => sightPoints(layout), [layout])
@@ -252,7 +252,7 @@ export function WallMount({ layout, at, reducedMotion, children }: { layout: Lay
   useLayoutEffect(() => void (h.current = NaN), [host])
   useFrame(({ camera }, dt) => {
     if (!host || !ref.current) return
-    h.current = approach(h.current, wallHeight(host.wall, [camera.position.x, camera.position.y, camera.position.z], host.center, points), dt, reducedMotion)
+    h.current = approach(h.current, wallHeight(host.wall, [camera.position.x, camera.position.y, camera.position.z], host.center, points, walking), dt, reducedMotion)
     ref.current.visible = h.current > WALL_H - 0.3
   })
   return <group ref={ref}>{children}</group>

@@ -45,6 +45,8 @@ export interface OfficeSceneProps {
   quality: Quality
   focus?: BotId
   filmMode: boolean
+  /** First person: the member walks the office at eye height. */
+  walking?: boolean
   locked: boolean
   reducedMotion: boolean
   insets?: Insets
@@ -142,7 +144,7 @@ function ScreenProjector({ anchors, tags, labels }: { anchors: Map<BotId, THREE.
 
 const LABELLED = new Set(['wing', 'meeting', 'studio'])
 
-export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, locked, reducedMotion, insets, seatRoomId, onBotClick, onDoorClick, customer, onSelectCustomer }: OfficeSceneProps) {
+export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, focus, filmMode, walking, locked, reducedMotion, insets, seatRoomId, onBotClick, onDoorClick, customer, onSelectCustomer }: OfficeSceneProps) {
   const time = resolveTime(timeOfDay)
   const L = LIGHT[time]
   const { layout, fading } = useFadedLayout(nextLayout, reducedMotion)
@@ -209,7 +211,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
         <directionalLight position={L.sunPos.map((v) => (v / sun) * 50) as Vec3} intensity={L.sunI} color={L.sun} castShadow shadow-mapSize={quality === 'high' ? [4096, 4096] : [1024, 1024]} shadow-normalBias={0.03} shadow-bias={-0.0004}>
           <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 1, 120]} />
         </directionalLight>
-        <Building layout={layout} snapshot={snapshot} meetings={placement.meetings} night={time === 'night'} quality={quality} reducedMotion={reducedMotion} onDoorClick={onDoorClick} />
+        <Building layout={layout} snapshot={snapshot} meetings={placement.meetings} night={time === 'night'} quality={quality} reducedMotion={reducedMotion} walking={walking} onDoorClick={onDoorClick} />
         {snapshot.bots.map((bot) => (
           <BotActor
             key={bot.id}
@@ -242,6 +244,7 @@ export function OfficeScene({ snapshot, layout: nextLayout, timeOfDay, quality, 
           focus={focus ? placement.spot[focus] : undefined}
           seat={seatRoomId ? layout.rooms.find((r) => r.id === seatRoomId) : undefined}
           filmMode={filmMode}
+          walking={walking}
           locked={locked}
           reducedMotion={reducedMotion}
           insets={insets}

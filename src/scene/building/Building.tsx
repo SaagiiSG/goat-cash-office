@@ -21,6 +21,8 @@ export interface BuildingProps {
   quality: Quality
   /** Walls and wall screens cut instead of easing. */
   reducedMotion: boolean
+  /** First person: every wall stands whole (no dollhouse cut). */
+  walking?: boolean
   onDoorClick: (roomId: string) => void
 }
 
@@ -205,7 +207,7 @@ function Batched({ deps, children }: { deps: unknown[]; children: ReactNode }) {
 }
 
 /** The generated building (spec §6): floors per space, walls with the dollhouse cutaway, furniture, screens, lights. */
-export function Building({ layout, snapshot, meetings, night, quality, reducedMotion, onDoorClick }: BuildingProps) {
+export function Building({ layout, snapshot, meetings, night, quality, reducedMotion, walking, onDoorClick }: BuildingProps) {
   const hi = quality === 'high'
   const light = night && hi
   const sofas = layout.furniture.filter((f) => f.kind === 'sofa')
@@ -216,7 +218,7 @@ export function Building({ layout, snapshot, meetings, night, quality, reducedMo
         {layout.rooms.map((r) => (
           <Floor key={r.id} room={r} />
         ))}
-        <Walls layout={layout} night={night} quality={quality} reducedMotion={reducedMotion} />
+        <Walls layout={layout} night={night} quality={quality} reducedMotion={reducedMotion} walking={walking} />
 
         <Batched deps={[layout, night, hi]}>
           {Object.entries(layout.desks).map(([id, s]) => (
@@ -290,7 +292,7 @@ export function Building({ layout, snapshot, meetings, night, quality, reducedMo
         {layout.rooms.map((r) => (
           <group key={r.id}>
             {r.screen && (r.kind === 'wing' || r.kind === 'meeting') && (
-              <WallMount layout={layout} reducedMotion={reducedMotion} at={r.screen.pos}>
+              <WallMount layout={layout} reducedMotion={reducedMotion} walking={walking} at={r.screen.pos}>
                 <group position={at(r.screen, 0.004)} rotation-y={r.screen.facing}>
                   <WallScreen lines={screenLines(r, snapshot, meetings)} width={SCREEN_W} night={night} />
                 </group>
@@ -299,7 +301,7 @@ export function Building({ layout, snapshot, meetings, night, quality, reducedMo
             {r.memberView && <DoorHit room={r} onDoorClick={onDoorClick} />}
           </group>
         ))}
-        <WallMount layout={layout} reducedMotion={reducedMotion} at={layout.board.pos}>
+        <WallMount layout={layout} reducedMotion={reducedMotion} walking={walking} at={layout.board.pos}>
           <group position={at(layout.board, 0.16)} rotation-y={layout.board.facing}>
             <BusinessCardBoard card={snapshot.card} tier={snapshot.tier} />
           </group>

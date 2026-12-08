@@ -34,6 +34,7 @@ import { Onboarding } from './Onboarding'
 import { ResultReader } from './ResultReader'
 import { useShortcuts } from './shortcuts'
 import { TopBar } from './TopBar'
+import { WalkJoystick } from './WalkJoystick'
 
 const NO_BOTS: never[] = []
 const OfficeScene = lazy(() => import('@/scene/OfficeScene').then((m) => ({ default: m.OfficeScene })))
@@ -91,8 +92,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const [rail, setRail] = useState(true)
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => (dev?.get('time') as TimeOfDay | null) ?? 'now')
   const [editCard, setEditCard] = useState(false)
-  // dev-only: /?ui&seat=<room id> starts seated, for screenshots of the real interface
+  // dev-only: /?ui&seat=<room id> starts seated, &walk[=x,z,yaw,pitch] starts walking, for screenshots of the real interface
   const [seatRoomId, setSeatRoomId] = useState<string | null>(() => dev?.get('seat') ?? null)
+  const [walking, setWalking] = useState(() => !!dev?.has('walk'))
   const snapshot = api.snapshot
   const layout = useLayout(snapshot?.bots ?? NO_BOTS)
   // Seat view ends when its room goes (its team left); only rooms with a table for the member can be entered.
@@ -102,19 +104,28 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const customers = snapshot ? hallCustomers(snapshot) : []
   const customerIndex = customers.findIndex((c) => c.id === customerId)
   if (customerId && (chatBot || customerIndex < 0)) setCustomerId(null)
+  // Seat view, film and walking take turns: starting one ends the others.
   const sitAt = (id: string) => {
-    if (!film && seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
+    if (film || !seatable(id)) return
+    setSeatRoomId((cur) => (cur === id ? null : id))
+    setWalking(false)
   }
   // The panel's "sit" only ever sits; on a phone its sheet covers the seat view, so it closes.
   const sitFromPanel = (id: string) => {
     if (film || !seatable(id)) return
     setSeatRoomId(id)
+    setWalking(false)
     if (phone) setChatBot(null)
   }
   const startFilm = useCallback(() => {
     setFilm(true)
     setSeatRoomId(null)
+    setWalking(false)
   }, [])
+  const toggleWalk = () => {
+    setWalking((v) => !v)
+    setSeatRoomId(null)
+  }
 
   const waiting = snapshot ? counts(snapshot, now).waiting : 0
   useEffect(() => {
@@ -162,10 +173,11 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         if (film) return setFilm(false)
         if (chatBot) return setChatBot(null)
         if (customerId) return setCustomerId(null)
+        if (walking) return setWalking(false)
         setSeatRoomId(null)
       },
     }),
-    [palette, reader, film, chatBot, customerId],
+    [palette, reader, film, chatBot, customerId, walking],
   )
   const botIds = useMemo(() => snapshot?.bots.map((b) => b.id) ?? [], [snapshot?.bots])
   useShortcuts(shortcuts, botIds)
@@ -207,6 +219,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
                 quality={quality.level}
                 focus={chatBot ?? undefined}
                 filmMode={film}
+                walking={walking}
                 locked={locked}
                 reducedMotion={reducedMotion}
                 insets={insets}
@@ -248,6 +261,8 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           locked={locked}
           onToggleLock={() => setLocked((v) => !v)}
           onFilm={startFilm}
+          walking={walking}
+          onWalk={toggleWalk}
           onSearch={() => setPalette(true)}
           onSimulate={() => (api.simulated ? api.stopSimulation() : api.startSimulation())}
           onHidePanels={() => setPanels((v) => !v)}
@@ -261,6 +276,9 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           {mn.offline}
         </p>
       )}
+
+      {/* walking pauses while a panel's sheet covers the office */}
+      {phone && walking && chatBot === null && customerIndex < 0 && <WalkJoystick bottom={sheetH + 16} />}
 
       {phone && !film && (
         <PhoneSheet

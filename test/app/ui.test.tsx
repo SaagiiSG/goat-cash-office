@@ -23,8 +23,8 @@ import type { OfficeSceneProps } from '@/scene/OfficeScene'
 const webgl = vi.hoisted(() => ({ on: false }))
 vi.mock('@/lib/webgl', () => ({ hasWebGL: () => webgl.on }))
 vi.mock('@/scene/OfficeScene', () => ({
-  OfficeScene: ({ layout, seatRoomId, onDoorClick }: OfficeSceneProps) => (
-    <div data-testid="scene" data-seat={seatRoomId ?? ''}>
+  OfficeScene: ({ layout, seatRoomId, walking, onDoorClick }: OfficeSceneProps) => (
+    <div data-testid="scene" data-seat={seatRoomId ?? ''} data-walk={walking ? 'on' : ''}>
       {layout.rooms.map((r) => (
         <button key={r.id} type="button" onClick={() => onDoorClick(r.id)}>
           {`door ${r.id}`}
@@ -454,6 +454,32 @@ describe('OfficeUI', () => {
         webgl.on = false
       }
     })
+
+    it('shows the joystick only while walking, bottom-left above the sheet, and takes it away while a panel is open', async () => {
+      webgl.on = true
+      try {
+        render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+        await screen.findByTestId('scene')
+        const joystick = () => screen.queryByRole('group', { name: 'Алхах жолоо' })
+        expect(joystick()).toBeNull()
+        await userEvent.click(screen.getByRole('button', { name: 'Алхах' }))
+        const pad = joystick()!
+        expect(pad).toBeInTheDocument()
+        expect(parseFloat(pad.style.bottom)).toBeGreaterThan(Math.round(window.innerHeight * 0.55)) // clear of the sheet and its handle
+        expect(pad.className).toContain('left-4')
+        await userEvent.click(screen.getByRole('tab', { name: 'Баг' }))
+        await userEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: /Судлаач/ }))
+        expect(await screen.findByRole('dialog')).toBeInTheDocument()
+        expect(joystick()).toBeNull() // walking pauses under the panel
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        expect(joystick()).toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'Гарах' }))
+        expect(joystick()).toBeNull()
+      } finally {
+        webgl.on = false
+      }
+    })
   })
 
   describe('removing a bot from its panel', () => {
@@ -579,6 +605,54 @@ describe('OfficeUI', () => {
       expect(screen.queryByRole('button', { name: 'Буцах' })).toBeNull()
       expect(scene.dataset.seat).toBe('')
       expect(within(scene).queryByRole('button', { name: 'door wing:зар' })).toBeNull()
+    })
+  })
+
+  describe('walk mode', () => {
+    const goat = () => withBots({ ...emptySnapshot(), onboarding: 'done' }, {})
+    const walk = () => userEvent.click(screen.getByRole('button', { name: 'Алхах' }))
+    beforeEach(() => void (webgl.on = true))
+    afterEach(() => void (webgl.on = false))
+
+    it('the top-bar button starts walking and turns into Гарах, which stops it; no joystick on a desktop', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await screen.findByTestId('scene')
+      expect(scene.dataset.walk).toBe('')
+      await walk()
+      expect(scene.dataset.walk).toBe('on')
+      expect(screen.queryByRole('button', { name: 'Алхах' })).toBeNull()
+      expect(screen.queryByRole('group', { name: 'Алхах жолоо' })).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Гарах' }))
+      expect(scene.dataset.walk).toBe('')
+      expect(screen.getByRole('button', { name: 'Алхах' })).toBeInTheDocument()
+    })
+
+    it('Esc closes an open panel first, then stops walking', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await screen.findByTestId('scene')
+      await walk()
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('region', { name: 'Судлаач' })).toBeNull()
+      expect(scene.dataset.walk).toBe('on')
+      await userEvent.keyboard('{Escape}')
+      expect(scene.dataset.walk).toBe('')
+    })
+
+    it('walking leaves the seat view; sitting at a table or starting film mode stops walking', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await screen.findByTestId('scene')
+      await userEvent.click(within(scene).getByRole('button', { name: 'door wing:зар' }))
+      await walk()
+      expect([scene.dataset.seat, scene.dataset.walk]).toEqual(['', 'on'])
+      await userEvent.click(within(scene).getByRole('button', { name: 'door wing:зар' }))
+      expect([scene.dataset.seat, scene.dataset.walk]).toEqual(['wing:зар', ''])
+      await walk()
+      await userEvent.click(screen.getByRole('button', { name: 'Кино горим 9:16' }))
+      expect(scene.dataset.walk).toBe('')
+      await userEvent.keyboard('{Escape}') // ends film, back to the overview
+      expect(screen.getByRole('button', { name: 'Алхах' })).toBeInTheDocument()
+      expect(scene.dataset.walk).toBe('')
     })
   })
 

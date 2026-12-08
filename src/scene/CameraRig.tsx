@@ -1,21 +1,20 @@
 import { CameraControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
-import { Spherical } from 'three'
+import { useCallback, useEffect, useRef } from 'react'
+import { aimControls } from './aimControls'
 import type { Layout, Rect, RoomPlan, Seat, Vec3 } from './building/layout'
+import { WalkController } from './WalkController'
+import type { WalkEye } from './walkControls'
 
 const TARGET_Y = 0.4
 const DIR = { y: 0.616, z: 0.788 } // ~38° down, looking at the office from the open front
 const FILM = { y: 1.0, dir: { y: 0.47, z: 0.883 }, fill: 0.8 } // ~28° down, the building's depth filling most of the 9:16 frame
 const DEG = Math.PI / 180
-// Seat view: the camera aims at a point this close ahead, so a drag turns the head instead of orbiting the room.
-const SEAT = { reach: 0.1, yaw: 40 * DEG, pitch: 15 * DEG, turn: -0.3 }
 // The seat camera: at least `back` behind the member chair (toward the door) and `up` above its eye height; the whole screen and
 // the table's far edge fill at most `fill` of the free area; it backs away in `step`s, up to `maxBack`.
 const SEAT_VIEW = { back: 1.2, up: 0.85, fill: 0.9, step: 0.1, maxBack: 12 }
 const TABLE_TOP = 0.75
 const SCREEN_HALF = { w: 1.1, h: 0.65 } // the 2.2 m 16:9 wall screen with its bezel (Building's SCREEN_W)
-export const OVERVIEW_LIMITS = { minDistance: 4, maxDistance: 60, minPolarAngle: 0, maxPolarAngle: 1.32, minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, truckSpeed: 2, azimuthRotateSpeed: 1, polarRotateSpeed: 1 }
 
 /**
  * How far back the overview camera sits so the whole building fits the free part of the screen.
@@ -26,7 +25,8 @@ export function overviewDistance(bounds: Rect, aspect: number, vfovDeg: number, 
   return Math.max((bounds.maxX - bounds.minX) / 2 / (t * aspect), (bounds.maxZ - bounds.minZ) / 2 / (t * heightShare) / 0.95)
 }
 
-export type CameraMode = { kind: 'overview' } | { kind: 'focus'; spot: Seat } | { kind: 'seat'; room: RoomPlan } | { kind: 'film' }
+/** walk: first person (WalkController holds the camera); its goal here is the overview it returns to. */
+export type CameraMode = { kind: 'overview' } | { kind: 'focus'; spot: Seat } | { kind: 'seat'; room: RoomPlan } | { kind: 'film' } | { kind: 'walk' }
 
 /** Where the camera sits and what it looks at, per mode. view: the free area's aspect and height share (as overviewDistance), and the lens. */
 export function cameraTarget(mode: CameraMode, layout: Layout, view: { aspect: number; fov: number; heightShare: number }): { pos: Vec3; target: Vec3 } {
@@ -82,12 +82,14 @@ export interface CameraRigProps {
   /** The room whose member chair the camera sits in (seat view). */
   seat?: RoomPlan
   filmMode: boolean
+  /** First person; film and seat view win over it. */
+  walking?: boolean
   locked: boolean
   reducedMotion: boolean
   insets?: Insets
 }
 
-export function CameraRig({ layout, focus, seat, filmMode, locked, reducedMotion, insets = NO_INSETS }: CameraRigProps) {
+export function CameraRig({ layout, focus, seat, filmMode, walking = false, locked, reducedMotion, insets = NO_INSETS }: CameraRigProps) {
   const ref = useRef<CameraControls>(null)
   const size = useThree((s) => s.size)
   const fov = useThree((s) => ('fov' in s.camera ? (s.camera.fov as number) : 40))
@@ -111,31 +113,26 @@ export function CameraRig({ layout, focus, seat, filmMode, locked, reducedMotion
     }
   }, [camera, size.width, size.height, inset.left, inset.top, freeW, freeH])
 
-  const mode: CameraMode = filmMode ? { kind: 'film' } : seat?.memberView ? { kind: 'seat', room: seat } : focus ? { kind: 'focus', spot: focus } : { kind: 'overview' }
+  const mode: CameraMode = filmMode ? { kind: 'film' } : seat?.memberView ? { kind: 'seat', room: seat } : walking ? { kind: 'walk' } : focus ? { kind: 'focus', spot: focus } : { kind: 'overview' }
   const goal = cameraTarget(mode, layout, { aspect: freeW / size.height, fov, heightShare: freeH / size.height })
   const seated = mode.kind === 'seat'
+  const walk = mode.kind === 'walk'
+  // the walker's last eye, so the orbit controls that mount when walking ends glide out from it
+  const handBack = useRef<WalkEye | null>(null)
+  const leave = useCallback((eye: WalkEye) => void (handBack.current = eye), [])
   // plain numbers, so a new placement or layout object with the same spot doesn't restart the glide
   const key = [...goal.pos, ...goal.target].join()
   useEffect(() => {
     const c = ref.current
-    if (!c) return
-    const { pos, target } = goal
-    const len = Math.hypot(target[0] - pos[0], target[1] - pos[1], target[2] - pos[2])
-    const aim = seated ? target.map((v, i) => pos[i] + ((v - pos[i]) / len) * SEAT.reach) : target
-    Object.assign(c, seated ? { minDistance: SEAT.reach, maxDistance: SEAT.reach, truckSpeed: 0, azimuthRotateSpeed: SEAT.turn, polarRotateSpeed: SEAT.turn } : OVERVIEW_LIMITS)
-    void c.setLookAt(pos[0], pos[1], pos[2], aim[0], aim[1], aim[2], !reducedMotion)
-    c.normalizeRotations() // turn the short way, however far the member spun the overview
-    if (seated) {
-      // a drag only turns the head this far from the screen; setLookAt itself isn't clamped, so the glide in is free
-      const s = c.getSpherical(new Spherical())
-      Object.assign(c, { minAzimuthAngle: s.theta - SEAT.yaw, maxAzimuthAngle: s.theta + SEAT.yaw, minPolarAngle: s.phi - SEAT.pitch, maxPolarAngle: s.phi + SEAT.pitch })
-    }
-  }, [key, seated, reducedMotion]) // eslint-disable-line react-hooks/exhaustive-deps -- `key` holds every number of `goal`
+    if (!c) return // walking: no orbit controls
+    aimControls(c, goal, { seated, reducedMotion, from: handBack.current ?? undefined })
+    handBack.current = null
+  }, [key, seated, walk, reducedMotion]) // eslint-disable-line react-hooks/exhaustive-deps -- `key` holds every number of `goal`
 
   // Film mode: a slow side-to-side drift, made for 9:16 recording.
   useFrame((state) => {
     if (filmMode && ref.current && !reducedMotion) void ref.current.rotateTo(Math.sin(state.clock.elapsedTime * 0.15) * 0.55, ref.current.polarAngle, false)
   })
 
-  return <CameraControls ref={ref} enabled={!locked && !filmMode} smoothTime={0.35} />
+  return walk ? <WalkController layout={layout} reducedMotion={reducedMotion} onLeave={leave} /> : <CameraControls ref={ref} enabled={!locked && !filmMode} smoothTime={0.35} />
 }

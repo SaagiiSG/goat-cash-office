@@ -39,6 +39,18 @@ describe('cutHeight', () => {
   })
 })
 
+describe('walls while walking', () => {
+  it('stand whole at eye height: the dollhouse cut would leave the walker facing the empty outside', () => {
+    const l = buildLayout([team('Стратеги', ['lead', 'coach']), team('Зах зээл', ['researcher', 'offer']), team('Зар', ['creative', 'media', 'analyst']), team('Борлуулалт', ['sales'])])
+    const entrance = room(l, 'entrance')
+    const east = entrance.walls.find((w) => w.a[0] === entrance.rect.maxX && w.b[0] === entrance.rect.maxX)!
+    const eye: Vec3 = [entrance.rect.maxX - 0.4, 1.5, 7.5] // 0.4 m from it, looking at it
+    const center: Vec3 = [(entrance.rect.minX + entrance.rect.maxX) / 2, 0, (entrance.rect.minZ + entrance.rect.maxZ) / 2]
+    expect(wallHeight(east, eye, center, sightPoints(l))).toBe(CUT_H) // the overview's rule
+    expect(wallHeight(east, eye, center, sightPoints(l), true)).toBe(WALL_H)
+  })
+})
+
 describe('walls that hide another room', () => {
   // The E wing's south window wall (z = 3); the SE wing's desk lies beyond it at z = 10.
   const wall: WallSeg = { a: [8, 3], b: [16, 3], kind: 'outer', windows: true }

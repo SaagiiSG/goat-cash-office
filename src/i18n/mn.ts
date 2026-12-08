@@ -72,6 +72,7 @@ export const mn = {
   search: { button: 'Хайх', placeholder: 'Бот, ажил, үр дүн хайх…', bots: 'Баг', tasks: 'Ажлууд', actions: 'Үйлдэл', empty: 'Олдсонгүй.' },
   film: { on: 'Кино горим 9:16', off: 'Кино горимоос гарах' },
   seat: { back: 'Буцах' },
+  walk: { on: 'Алхах', off: 'Гарах', joystick: 'Алхах жолоо' },
   panel: {
     close: 'Хаах',
     task: 'Одоогийн ажил',

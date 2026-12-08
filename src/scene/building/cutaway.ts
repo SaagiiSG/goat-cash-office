@@ -35,7 +35,11 @@ export function sightPoints(layout: Layout): Vec3[] {
   ]
 }
 
-/** A wall's height this frame: cut for its own room (`cutHeight`), and cut when it hides any sight point of another room. */
-export function wallHeight(wall: WallSeg, camera: Vec3, roomCenter: Vec3, points: Vec3[]): number {
+/**
+ * A wall's height this frame: cut for its own room (`cutHeight`), and cut when it hides any sight point of another room.
+ * Whole while walking: the cut is for looking down from above; at eye height it would open walls onto the empty outside.
+ */
+export function wallHeight(wall: WallSeg, camera: Vec3, roomCenter: Vec3, points: Vec3[], walking = false): number {
+  if (walking) return WALL_H
   return cutHeight(wall, camera, roomCenter) === CUT_H || points.some((p) => hides(wall, camera, p)) ? CUT_H : WALL_H
 }
