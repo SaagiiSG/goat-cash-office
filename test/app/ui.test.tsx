@@ -19,13 +19,14 @@ import type { OfficeApi } from '@/state/useOffice'
 import type { OfficeSceneProps } from '@/scene/OfficeScene'
 
 // jsdom has no WebGL. Off by default (the real answer); a test turns it on and gets this stand-in for the 3D scene,
-// whose buttons are the room doors, so seat view is entered through the real door-click path.
+// whose buttons are the room doors, so seat view is entered through the real door-click path. Like Building, it has no
+// door targets without a door handler.
 const webgl = vi.hoisted(() => ({ on: false }))
 vi.mock('@/lib/webgl', () => ({ hasWebGL: () => webgl.on }))
 vi.mock('@/scene/OfficeScene', () => ({
   OfficeScene: ({ layout, seatRoomId, walking, onDoorClick }: OfficeSceneProps) => (
     <div data-testid="scene" data-seat={seatRoomId ?? ''} data-walk={walking ? 'on' : ''}>
-      {layout.rooms.map((r) => (
+      {onDoorClick && layout.rooms.map((r) => (
         <button key={r.id} type="button" onClick={() => onDoorClick(r.id)}>
           {`door ${r.id}`}
         </button>
@@ -455,6 +456,15 @@ describe('OfficeUI', () => {
       }
     })
 
+    it('keeps the top bar to Search, Walk and the menu as 28 px icons, so the office name never wraps; film mode is in the menu', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+      for (const name of ['Хайх', 'Алхах']) expect(screen.getByRole('button', { name: new RegExp(name) }).className.split(/\s+/)).toEqual(expect.arrayContaining(['max-md:w-7', 'max-md:px-0']))
+      expect(screen.getByRole('button', { name: 'Кино горим 9:16' }).className.split(/\s+/)).toContain('max-md:hidden')
+      await userEvent.click(screen.getByRole('button', { name: 'Цэс' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Кино горим 9:16' }))
+      expect(screen.getByRole('button', { name: 'Кино горимоос гарах' })).toBeInTheDocument()
+    })
+
     it('shows the joystick only while walking, bottom-left above the sheet, and takes it away while a panel is open', async () => {
       webgl.on = true
       try {
@@ -627,6 +637,16 @@ describe('OfficeUI', () => {
       expect(screen.getByRole('button', { name: 'Алхах' })).toBeInTheDocument()
     })
 
+    it('while walking the doors take no taps, so a tap in a doorway (or on a bot seen through one) never sits or stops the walk', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await screen.findByTestId('scene')
+      expect(within(scene).getAllByRole('button', { name: /^door / }).length).toBeGreaterThan(0)
+      await walk()
+      expect(within(scene).queryAllByRole('button', { name: /^door / })).toEqual([])
+      await userEvent.click(screen.getByRole('button', { name: 'Гарах' }))
+      expect(within(scene).getAllByRole('button', { name: /^door / }).length).toBeGreaterThan(0)
+    })
+
     it('Esc closes an open panel first, then stops walking', async () => {
       render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
       const scene = await screen.findByTestId('scene')
@@ -645,7 +665,8 @@ describe('OfficeUI', () => {
       await userEvent.click(within(scene).getByRole('button', { name: 'door wing:зар' }))
       await walk()
       expect([scene.dataset.seat, scene.dataset.walk]).toEqual(['', 'on'])
-      await userEvent.click(within(scene).getByRole('button', { name: 'door wing:зар' }))
+      await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Креатив/ }))
+      await userEvent.click(within(screen.getByRole('region', { name: 'Креатив' })).getByRole('button', { name: 'Багтай суух' }))
       expect([scene.dataset.seat, scene.dataset.walk]).toEqual(['wing:зар', ''])
       await walk()
       await userEvent.click(screen.getByRole('button', { name: 'Кино горим 9:16' }))

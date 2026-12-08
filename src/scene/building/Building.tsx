@@ -23,7 +23,8 @@ export interface BuildingProps {
   reducedMotion: boolean
   /** First person: every wall stands whole (no dollhouse cut). */
   walking?: boolean
-  onDoorClick: (roomId: string) => void
+  /** Without it the doors take no taps (their hit boxes would swallow taps on bots seen through a doorway). */
+  onDoorClick?: (roomId: string) => void
 }
 
 // Each wing's rug carries its team colour (the slot order of the approved plan).
@@ -298,7 +299,7 @@ export function Building({ layout, snapshot, meetings, night, quality, reducedMo
                 </group>
               </WallMount>
             )}
-            {r.memberView && <DoorHit room={r} onDoorClick={onDoorClick} />}
+            {r.memberView && onDoorClick && <DoorHit room={r} onDoorClick={onDoorClick} />}
           </group>
         ))}
         <WallMount layout={layout} reducedMotion={reducedMotion} walking={walking} at={layout.board.pos}>

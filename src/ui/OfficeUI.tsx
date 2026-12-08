@@ -106,9 +106,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   if (customerId && (chatBot || customerIndex < 0)) setCustomerId(null)
   // Seat view, film and walking take turns: starting one ends the others.
   const sitAt = (id: string) => {
-    if (film || !seatable(id)) return
-    setSeatRoomId((cur) => (cur === id ? null : id))
-    setWalking(false)
+    if (!film && seatable(id)) setSeatRoomId((cur) => (cur === id ? null : id))
   }
   // The panel's "sit" only ever sits; on a phone its sheet covers the seat view, so it closes.
   const sitFromPanel = (id: string) => {
@@ -225,7 +223,8 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
                 insets={insets}
                 seatRoomId={seatRoomId}
                 onBotClick={openBot}
-                onDoorClick={sitAt}
+                // no door targets while walking: a tap in a doorway, or on a bot seen through one, isn't a sit
+                onDoorClick={walking ? undefined : sitAt}
                 customer={customerId ?? undefined}
                 onSelectCustomer={openCustomer}
               />

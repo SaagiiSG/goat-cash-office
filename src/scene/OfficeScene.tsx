@@ -53,7 +53,8 @@ export interface OfficeSceneProps {
   /** The room the member sits in (seat view), or null for the overseer view. Its idle team gathers at the table. */
   seatRoomId: string | null
   onBotClick: (id: BotId) => void
-  onDoorClick: (roomId: string) => void
+  /** Without it the doors take no taps. */
+  onDoorClick?: (roomId: string) => void
   /** The customer whose panel is open. */
   customer?: string
   onSelectCustomer: (id: string) => void

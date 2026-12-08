@@ -75,17 +75,18 @@ export function TopBar(p: TopBarProps) {
           </span>
         </span>
       </div>
+      {/* a phone has room for three 28 px icons beside the office name and its longest status (СИМУЛЯЦИ): film goes in the menu */}
       <div className="dark glass pointer-events-auto flex h-11 items-center gap-1 rounded-full px-1.5">
-        <Button type="button" variant="ghost" size="sm" className="rounded-full text-muted-foreground" onClick={p.onSearch}>
+        <Button type="button" variant="ghost" size="sm" className="rounded-full text-muted-foreground max-md:w-7 max-md:px-0" onClick={p.onSearch}>
           <Search className="size-4" />
           <span className="hidden md:inline">{mn.search.button}</span>
           <Kbd className="hidden md:inline-flex">⌘K</Kbd>
         </Button>
-        <Button type="button" variant="ghost" size="icon-sm" className="rounded-full" onClick={p.onFilm} aria-label={mn.film.on}>
+        <Button type="button" variant="ghost" size="icon-sm" className="rounded-full max-md:hidden" onClick={p.onFilm} aria-label={mn.film.on}>
           <Film className="size-4" />
         </Button>
-        {/* icon-only on a phone, like Search (a label there wraps the office name); filled while walking */}
-        <Button type="button" variant={p.walking ? 'secondary' : 'ghost'} size="sm" className="rounded-full" onClick={p.onWalk} aria-label={p.walking ? mn.walk.off : mn.walk.on}>
+        {/* filled while walking */}
+        <Button type="button" variant={p.walking ? 'secondary' : 'ghost'} size="sm" className="rounded-full max-md:w-7 max-md:px-0" onClick={p.onWalk} aria-label={p.walking ? mn.walk.off : mn.walk.on}>
           <Footprints className="size-4" />
           <span className="hidden md:inline">{p.walking ? mn.walk.off : mn.walk.on}</span>
         </Button>
@@ -107,6 +108,9 @@ export function TopBar(p: TopBarProps) {
             <Ellipsis className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuItem className="md:hidden" onClick={p.onFilm}>
+              {mn.film.on}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={p.onEditCard}>{mn.card.edit}</DropdownMenuItem>
             <DropdownMenuItem onClick={p.onToggleLock}>{p.locked ? mn.menu.unlock : mn.menu.lock}</DropdownMenuItem>
             <DropdownMenuItem onClick={p.onSimulate}>{p.simulated ? mn.menu.stopSimulate : mn.menu.simulate}</DropdownMenuItem>

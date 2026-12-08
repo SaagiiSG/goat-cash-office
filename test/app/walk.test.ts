@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildLayout, type Layout, type Rect, type Vec3 } from '@/scene/building/layout'
+import { customerSpots } from '@/scene/motion/customerSpots'
 import { joystickVector, moveFromInput, walkObstacles, walkStart, walkStep, WALK_SPEED } from '@/scene/motion/walk'
 
 type TeamIn = { key: string; name: string; botIds: string[] }
@@ -43,6 +44,14 @@ describe.each(CASES)('walk on %s', (_name, input) => {
     expect(s.pos[2]).toBeLessThan(l.frontDoor[2])
     expect(s.pos[2]).toBeGreaterThan(l.frontDoor[2] - 3)
     expect(s.yaw).toBe(0)
+  })
+
+  it('walkStart keeps 1.5 m from every still customer, sitting or standing, with or without a main one or reduced motion', () => {
+    const s = walkStart(l).pos
+    for (const main of [true, false])
+      for (const reducedMotion of [true, false])
+        for (const c of customerSpots(l, 6, { main, reducedMotion }).filter((c) => c.action !== 'walk'))
+          expect(Math.hypot(c.pos[0] - s[0], c.pos[2] - s[2]), JSON.stringify(c)).toBeGreaterThanOrEqual(1.5)
   })
 
   it('the outer wall stops a straight walk R short', () => {
