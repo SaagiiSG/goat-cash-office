@@ -461,7 +461,9 @@ describe('OfficeUI', () => {
       for (const name of ['Хайх', 'Алхах']) expect(screen.getByRole('button', { name: new RegExp(name) }).className.split(/\s+/)).toEqual(expect.arrayContaining(['max-md:w-7', 'max-md:px-0']))
       expect(screen.getByRole('button', { name: 'Кино горим 9:16' }).className.split(/\s+/)).toContain('max-md:hidden')
       await userEvent.click(screen.getByRole('button', { name: 'Цэс' }))
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'Кино горим 9:16' }))
+      const film = await screen.findByRole('menuitem', { name: 'Кино горим 9:16' })
+      expect(film.querySelector('svg.lucide-film')).not.toBeNull() // the bar's icon comes along
+      await userEvent.click(film)
       expect(screen.getByRole('button', { name: 'Кино горимоос гарах' })).toBeInTheDocument()
     })
 

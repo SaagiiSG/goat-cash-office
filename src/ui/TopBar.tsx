@@ -109,6 +109,7 @@ export function TopBar(p: TopBarProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-56">
             <DropdownMenuItem className="md:hidden" onClick={p.onFilm}>
+              <Film />
               {mn.film.on}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={p.onEditCard}>{mn.card.edit}</DropdownMenuItem>
