@@ -21,7 +21,8 @@ export interface TopBarProps {
   onToggleLock: () => void
   onFilm: () => void
   walking: boolean
-  onWalk: () => void
+  /** Without it (no WebGL, so nothing to walk in) there's no walk button. */
+  onWalk?: () => void
   onSearch: () => void
   onSimulate: () => void
   onHidePanels: () => void
@@ -86,10 +87,22 @@ export function TopBar(p: TopBarProps) {
           <Film className="size-4" />
         </Button>
         {/* filled while walking */}
-        <Button type="button" variant={p.walking ? 'secondary' : 'ghost'} size="sm" className="rounded-full max-md:w-7 max-md:px-0" onClick={p.onWalk} aria-label={p.walking ? mn.walk.off : mn.walk.on}>
-          <Footprints className="size-4" />
-          <span className="hidden md:inline">{p.walking ? mn.walk.off : mn.walk.on}</span>
-        </Button>
+        {p.onWalk && (
+          <Button
+            type="button"
+            variant={p.walking ? 'secondary' : 'ghost'}
+            size="sm"
+            className="rounded-full max-md:w-7 max-md:px-0"
+            onClick={(e) => {
+              if (e.detail) e.currentTarget.blur() // a pointer click (detail 0 is the keyboard, which keeps focus): Space would stop the walk
+              p.onWalk?.()
+            }}
+            aria-label={p.walking ? mn.walk.off : mn.walk.on}
+          >
+            <Footprints className="size-4" />
+            <span className="hidden md:inline">{p.walking ? mn.walk.off : mn.walk.on}</span>
+          </Button>
+        )}
         <ToggleGroup
           value={[p.timeOfDay]}
           onValueChange={(v) => v[0] && p.onTimeOfDay(v[0] as TimeOfDay)}

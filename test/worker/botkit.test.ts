@@ -173,8 +173,15 @@ describe('bot kit', () => {
       const all = flat(connect)
       expect(all).toContain('`Багаа оффист холбо: бүгд`')
       expect(all).toMatch(/`Багаа оффист холбо: бүгд`[^.]*skip nobody[^.]*also the ones in `connected`/)
-      expect(all).toMatch(/each bot's hook\.sh result/)
+      expect(all).toMatch(/for each bot whether it answered "done" \(its hook\.sh printed 200\)/)
       for (const t of [chatUpdate!, updateFile!]) expect(t).toContain(connect.trim())
+    })
+
+    it('never has the Lead ask a bot for its hook.sh run: its command line holds the webhook URL and key', () => {
+      for (const [name, t] of [['setup SKILL.md', connect], ['connect-team-lead.txt', updateFile!], ['office-chat-lead.txt', chatUpdate!]] as const) {
+        expect(flat(t), name).not.toMatch(/hook\.sh (result|output|run)/i)
+        expect(flat(t), name).toContain('never ask a bot for the command it ran or what it printed')
+      }
     })
 
     it('tells a live office how to start the upgrade when the connect button is hidden', () => {

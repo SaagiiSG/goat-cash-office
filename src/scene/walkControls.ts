@@ -40,7 +40,9 @@ export function useWalkKeys(): RefObject<{ fwd: boolean; back: boolean; left: bo
       k.fast = held.has('ShiftLeft') || held.has('ShiftRight')
     }
     const down = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+      // macOS sends no keyup for a key let go while ⌘ is down (W, then ⌘K): let go of everything on any ⌘ press
+      if (e.metaKey) return letGo()
+      if (e.defaultPrevented || typing(e.target) || e.ctrlKey || e.altKey) return // a dialog or menu used it (as shortcuts.ts)
       held.add(e.code)
       sync()
     }

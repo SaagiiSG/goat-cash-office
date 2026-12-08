@@ -8,6 +8,7 @@ import { mn } from '@/i18n/mn'
 import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 import { hasWebGL } from '@/lib/webgl'
+import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { useIsPhone } from '@/lib/useIsPhone'
 import { pickQuality } from '@/scene/quality'
 import { useLayout } from '@/scene/building/useLayout'
@@ -74,6 +75,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
   const reducedMotion = useReducedMotion()
   const webgl = useMemo(() => hasWebGL(), [])
   const phone = useIsPhone()
+  const touch = useCoarsePointer()
   const winH = useWindowHeight()
   const quality = useMemo(
     () => pickQuality({ width: window.innerWidth, dpr: window.devicePixelRatio, cores: navigator.hardwareConcurrency || undefined, reducedMotion }),
@@ -261,7 +263,7 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
           onToggleLock={() => setLocked((v) => !v)}
           onFilm={startFilm}
           walking={walking}
-          onWalk={toggleWalk}
+          onWalk={webgl ? toggleWalk : undefined}
           onSearch={() => setPalette(true)}
           onSimulate={() => (api.simulated ? api.stopSimulation() : api.startSimulation())}
           onHidePanels={() => setPanels((v) => !v)}
@@ -276,8 +278,12 @@ export function OfficeUI({ api }: { api: OfficeApi }) {
         </p>
       )}
 
-      {/* walking pauses while a panel's sheet covers the office */}
-      {phone && walking && chatBot === null && customerIndex < 0 && <WalkJoystick bottom={sheetH + 16} />}
+      {/* Walking pauses while a panel covers the office: a phone's sheet, or a wider touch screen's side panel. There the stick
+          sits bottom-right, clear of the roster rail; below 816 px the 560 px message box leaves no room beside it, so it
+          rises above the box (the free area's 108 px bottom inset + 16). */}
+      {webgl && walking && (phone
+        ? chatBot === null && customerIndex < 0 && <WalkJoystick className="left-4" bottom={sheetH + 16} />
+        : touch && !aside && <WalkJoystick className="right-4 bottom-4 max-[815px]:bottom-31" />)}
 
       {phone && !film && (
         <PhoneSheet

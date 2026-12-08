@@ -457,14 +457,20 @@ describe('OfficeUI', () => {
     })
 
     it('keeps the top bar to Search, Walk and the menu as 28 px icons, so the office name never wraps; film mode is in the menu', async () => {
-      render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
-      for (const name of ['Хайх', 'Алхах']) expect(screen.getByRole('button', { name: new RegExp(name) }).className.split(/\s+/)).toEqual(expect.arrayContaining(['max-md:w-7', 'max-md:px-0']))
-      expect(screen.getByRole('button', { name: 'Кино горим 9:16' }).className.split(/\s+/)).toContain('max-md:hidden')
-      await userEvent.click(screen.getByRole('button', { name: 'Цэс' }))
-      const film = await screen.findByRole('menuitem', { name: 'Кино горим 9:16' })
-      expect(film.querySelector('svg.lucide-film')).not.toBeNull() // the bar's icon comes along
-      await userEvent.click(film)
-      expect(screen.getByRole('button', { name: 'Кино горимоос гарах' })).toBeInTheDocument()
+      webgl.on = true // the walk button needs a scene to walk in
+      try {
+        render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+        await screen.findByTestId('scene')
+        for (const name of ['Хайх', 'Алхах']) expect(screen.getByRole('button', { name: new RegExp(name) }).className.split(/\s+/)).toEqual(expect.arrayContaining(['max-md:w-7', 'max-md:px-0']))
+        expect(screen.getByRole('button', { name: 'Кино горим 9:16' }).className.split(/\s+/)).toContain('max-md:hidden')
+        await userEvent.click(screen.getByRole('button', { name: 'Цэс' }))
+        const film = await screen.findByRole('menuitem', { name: 'Кино горим 9:16' })
+        expect(film.querySelector('svg.lucide-film')).not.toBeNull() // the bar's icon comes along
+        await userEvent.click(film)
+        expect(screen.getByRole('button', { name: 'Кино горимоос гарах' })).toBeInTheDocument()
+      } finally {
+        webgl.on = false
+      }
     })
 
     it('shows the joystick only while walking, bottom-left above the sheet, and takes it away while a panel is open', async () => {
@@ -676,6 +682,54 @@ describe('OfficeUI', () => {
       await userEvent.keyboard('{Escape}') // ends film, back to the overview
       expect(screen.getByRole('button', { name: 'Алхах' })).toBeInTheDocument()
       expect(scene.dataset.walk).toBe('')
+    })
+
+    it('a click on the walk button leaves no focus on it, so Space never stops the walk; from the keyboard it keeps focus', async () => {
+      render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+      const scene = await screen.findByTestId('scene')
+      await walk()
+      expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Гарах' }))
+      await userEvent.keyboard(' ')
+      expect(scene.dataset.walk).toBe('on')
+      screen.getByRole('button', { name: 'Гарах' }).focus()
+      await userEvent.keyboard('{Enter}')
+      expect(scene.dataset.walk).toBe('')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Алхах' }))
+    })
+
+    describe('on a touch screen wide enough for the desktop layout (a tablet, a phone turned sideways)', () => {
+      beforeEach(() => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(any-pointer: coarse)', addEventListener() {}, removeEventListener() {} })))
+      afterEach(() => vi.unstubAllGlobals())
+
+      it('gives the joystick bottom-right, clear of the roster rail and the message box, and takes it away while a side panel is open', async () => {
+        render(<OfficeUI api={fakeApi({ snapshot: goat() })} />)
+        await screen.findByTestId('scene')
+        const joystick = () => screen.queryByRole('group', { name: 'Алхах жолоо' })
+        expect(joystick()).toBeNull()
+        await walk()
+        const classes = joystick()!.className.split(/\s+/)
+        expect(classes).toEqual(expect.arrayContaining(['right-4', 'bottom-4']))
+        expect(classes).not.toContain('left-4')
+        await userEvent.click(within(screen.getByRole('region', { name: 'Баг' })).getByRole('button', { name: /Судлаач/ }))
+        expect(joystick()).toBeNull() // the panel takes the right side
+        await userEvent.keyboard('{Escape}')
+        expect(joystick()).toBeInTheDocument()
+      })
+    })
+  })
+
+  describe('without WebGL', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      window.history.replaceState(null, '', '/')
+    })
+
+    it('offers no walk button, and no joystick even when a link starts walking', () => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }))
+      window.history.replaceState(null, '', '/?walk')
+      render(<OfficeUI api={fakeApi({ snapshot: withBots({ ...emptySnapshot(), onboarding: 'done' }, {}) })} />)
+      expect(screen.queryByRole('button', { name: /^(Алхах|Гарах)$/ })).toBeNull()
+      expect(screen.queryByRole('group', { name: 'Алхах жолоо' })).toBeNull()
     })
   })
 

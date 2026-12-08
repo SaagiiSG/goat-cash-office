@@ -42,6 +42,24 @@ describe('useWalkKeys', () => {
     }
   })
 
+  it('lets go of every key on any ⌘ press, even one a shortcut already handled (macOS sends no keyup for keys let go under ⌘)', () => {
+    const { result } = renderHook(() => useWalkKeys())
+    fireEvent.keyDown(window, { code: 'KeyW', key: 'w' })
+    expect(still(result.current.current)).toBe(false)
+    const cmdK = new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', metaKey: true, cancelable: true, bubbles: true })
+    cmdK.preventDefault() // what the ⌘K shortcut does before this listener runs
+    window.dispatchEvent(cmdK)
+    expect(still(result.current.current)).toBe(true)
+  })
+
+  it('takes no key that a dialog or menu already handled', () => {
+    const { result } = renderHook(() => useWalkKeys())
+    const handled = new KeyboardEvent('keydown', { code: 'ArrowDown', key: 'ArrowDown', cancelable: true, bubbles: true })
+    handled.preventDefault()
+    window.dispatchEvent(handled)
+    expect(still(result.current.current)).toBe(true)
+  })
+
   it('ignores shortcuts held with ⌘ or Ctrl, and lets go of every key when the window loses focus', () => {
     const { result } = renderHook(() => useWalkKeys())
     fireEvent.keyDown(window, { code: 'KeyS', key: 's', metaKey: true })

@@ -198,7 +198,7 @@ The webhook URL and key go only into the hook.sh arguments. Never write them in 
    (step 1, your inbox included). If you can't see that role's bot in its roster, tell the member in Mongolian and give
    them the check-in message to paste into that bot's own Grok chat, so each bot still checks in for itself.
 7. **Wait for replies** (they come in under about 150 seconds and need no approval). Then tell the member (in
-   Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. On `Багаа оффист холбо: бүгд`, list each bot's hook.sh result. Also list which card facts you filled and which you left for the office to ask. The office shows who connected;
+   Mongolian) who answered "done", who answered "failed: ..." (with the error), who answered "not found" and who didn't answer. On `Багаа оффист холбо: бүгд`, say for each bot whether it answered "done" (its hook.sh printed 200); never ask a bot for the command it ran or what it printed. Also list which card facts you filled and which you left for the office to ask. The office shows who connected;
    the member can press the retry for the rest after 5 minutes.
    Then run the `/api/hooks` line from step 1 again. A bot you messaged whose office id is still not in `wired` didn't
    get its inbox (the office lists it as "Inbox дутуу"); if `lead` is missing, say why your own set-up failed. For each

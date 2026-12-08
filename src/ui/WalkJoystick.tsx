@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { mn } from '@/i18n/mn'
+import { cn } from '@/lib/utils'
 import { joystickVector } from '@/scene/motion/walk'
 import { joystick } from '@/scene/walkControls'
 
@@ -7,10 +8,10 @@ const SIZE = 112 // px across the pad
 const TRAVEL = 36 // px the thumb travels from the centre at full speed
 
 /**
- * The phone's walk stick, bottom-left above the sheet (`bottom` px from the window's bottom). Push to walk; the rest of the
- * office is free to drag and look, at the same time, with another finger.
+ * The touch screen's walk stick, placed by `className` (and `bottom` px from the window's bottom, if given). Push to walk;
+ * the rest of the office is free to drag and look, at the same time, with another finger.
  */
-export function WalkJoystick({ bottom }: { bottom: number }) {
+export function WalkJoystick({ className, bottom }: { className: string; bottom?: number }) {
   const [press, setPress] = useState<{ id: number; cx: number; cy: number } | null>(null)
   const [thumb, setThumb] = useState({ x: 0, y: 0 })
   useEffect(() => {
@@ -39,7 +40,7 @@ export function WalkJoystick({ bottom }: { bottom: number }) {
     <div
       role="group"
       aria-label={mn.walk.joystick}
-      className="dark glass absolute left-4 z-20 grid touch-none place-items-center rounded-full select-none"
+      className={cn('dark glass absolute z-20 grid touch-none place-items-center rounded-full select-none', className)}
       style={{ bottom, width: SIZE, height: SIZE }}
       onPointerDown={(e) => {
         if (press) return
