@@ -5,8 +5,10 @@
 //
 //   OUT=$(node cloudflare.mjs '<name>') && eval "$OUT"
 //
-// Needs CLOUDFLARE_API_TOKEN. Uses CLOUDFLARE_ACCOUNT_ID when it is set. On success it prints two export lines
+// Uses CLOUDFLARE_API_TOKEN (the Grok Lead's setup), else the `npx wrangler login` of this computer (Claude Code's
+// setup, SETUP.md). Uses CLOUDFLARE_ACCOUNT_ID when it is set. On success it prints two export lines
 // (CLOUDFLARE_ACCOUNT_ID, OFFICE_SUBDOMAIN); on failure it prints what to do on stderr and exits 1.
+import { execSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -17,6 +19,16 @@ const TAKEN = 10031
 // Lowercase letters, digits and '-', at most 50 characters, so a 5-character suffix still fits the 63 limit.
 export const toSubdomain = (wish) =>
   String(wish ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').slice(0, 50).replace(/^-+|-+$/g, '') || 'goat-office'
+
+// The token of `npx wrangler login` (wrangler refreshes it when it has expired); undefined when not logged in.
+export const loginToken = (run = () => execSync('npx wrangler auth token --json', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) => {
+  try {
+    const out = run()
+    return JSON.parse(out.slice(out.indexOf('{'))).token || undefined
+  } catch {
+    return undefined
+  }
+}
 
 const suffix = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0')
 const message = (r) => (r.errors ?? []).map((e) => `${e.message} [code ${e.code}]`).join('; ') || 'no answer'
@@ -54,9 +66,9 @@ export async function prepare({ token, accountId, wish, fetch = globalThis.fetch
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const token = process.env.CLOUDFLARE_API_TOKEN
+  const token = process.env.CLOUDFLARE_API_TOKEN || loginToken()
   if (!token) {
-    console.error('CLOUDFLARE_API_TOKEN is not set. Export the token from step 1 first.')
+    console.error('No Cloudflare login. Claude Code: run `npx wrangler login` first (SETUP.md step 2). Grok Lead: export the token from step 1 first.')
     process.exit(1)
   }
   const out = await prepare({ token, accountId: process.env.CLOUDFLARE_ACCOUNT_ID, wish: process.argv[2] }).catch((e) => ({ error: `Cloudflare did not answer: ${e.message}` }))

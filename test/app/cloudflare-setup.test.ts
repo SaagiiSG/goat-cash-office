@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { prepare, toSubdomain } from '../../bot-kit/skills/goat-office-setup/cloudflare.mjs'
+import { loginToken, prepare, toSubdomain } from '../../bot-kit/skills/goat-office-setup/cloudflare.mjs'
 
 const ACC = 'a'.repeat(32)
 
@@ -78,6 +78,29 @@ describe('cloudflare.mjs: account and workers.dev address before deploy', () => 
       expect(part).toContain('cloudflare.mjs')
       expect(part.indexOf('cloudflare.mjs')).toBeLessThan(part.indexOf('npm run deploy'))
     }
+  })
+
+  it('uses the wrangler login when no token is exported (Claude Code setup)', () => {
+    const banner = '\n ⛅️ wrangler 4.171.0\n────\n{\n    "type": "oauth",\n    "token": "abc"\n}\n'
+    expect(loginToken(() => banner)).toBe('abc')
+    expect(loginToken(() => { throw new Error('Not logged in') })).toBeUndefined()
+    expect(loginToken(() => '{"type":"api_key","key":"k","email":"e"}')).toBeUndefined()
+  })
+
+  it('SETUP.md: Claude Code logs in, then deploys, and hands the Lead a message its skill accepts', () => {
+    const raw = (glob: Record<string, unknown>) => Object.values(glob)[0] as string
+    const setup = raw(import.meta.glob('../../SETUP.md', { query: '?raw', import: 'default', eager: true }))
+    const skill = raw(import.meta.glob('../../bot-kit/skills/goat-office-setup/SKILL.md', { query: '?raw', import: 'default', eager: true }))
+    const login = setup.indexOf('npx wrangler login')
+    expect(login).toBeGreaterThan(-1)
+    expect(setup.indexOf('cloudflare.mjs')).toBeGreaterThan(login)
+    expect(setup.indexOf('npm run deploy')).toBeGreaterThan(setup.indexOf('cloudflare.mjs'))
+    expect(setup).not.toMatch(/api-tokens|Account ID'|CLOUDFLARE_API_TOKEN=/)
+    // The paste line the Lead hands out fetches this very file from the default branch.
+    expect(skill).toContain('curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/SETUP.md')
+    // The message Claude Code prints is the one the Lead's "Оффисоо холбо" section reads.
+    expect(setup).toContain("printf 'Оффисоо холбо\\nOFFICE_URL=%s\\nBOT_KEY=%s\\n'")
+    expect(skill).toMatch(/## Set up with Claude Code \("Оффисоо холбо"\)[\s\S]*OFFICE_URL=[\s\S]*BOT_KEY=/)
   })
 
   it('turns any wish into a valid workers.dev name', () => {

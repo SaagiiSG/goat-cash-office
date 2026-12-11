@@ -1,6 +1,6 @@
 ---
 name: goat-office-setup
-description: Install, connect or update the member's GOAT Cash Office on their own free Cloudflare account. Use when the member says "оффисоо суулга", "оффис холбо", "Багаа оффист холбо", "install the office", "оффисоо шинэчил", "update the office", "нууц үг солих", or when report.sh says /workspace/goat-office/env is missing.
+description: Install, connect or update the member's GOAT Cash Office on their own free Cloudflare account. Use when the member says "оффисоо суулга", "оффис холбо", pastes "Оффисоо холбо" with OFFICE_URL and BOT_KEY lines from Claude Code, "Багаа оффист холбо", "install the office", "оффисоо шинэчил", "update the office", "нууц үг солих", or when report.sh says /workspace/goat-office/env is missing.
 ---
 
 # GOAT office setup
@@ -18,7 +18,7 @@ node -v && npm -v && (git --version || true) && curl --version | head -1 && open
 ```
 
 Node must be **22.12 or newer**. If Node, npm, curl or openssl is missing and you can't install it, stop and use
-"If the Lead can't run it" at the end.
+"Set up with Claude Code" at the end.
 
 ## 1. Ask the member for two things
 
@@ -241,7 +241,9 @@ Office data stays: the database upgrades itself, and secrets stay set between de
 cd /workspace/goat-office/app && git fetch --tags --quiet && git tag --sort=-v:refname | head -1   # the newest
 ```
 
-If the newest tag is newer: ask for a Cloudflare token again (step 1, item 1), then
+If the newest tag is newer and the member set the office up with Claude Code, send them the update line from "Set up
+with Claude Code", then run this section again when they say it's done. Otherwise ask for a Cloudflare token again
+(step 1, item 1), then
 
 ```sh
 cd /workspace/goat-office/app && git checkout --quiet "$(git tag --sort=-v:refname | head -1)"
@@ -269,21 +271,33 @@ download the tarball as in step 2 into a fresh `app`, then run the same `cp`.
 from `/workspace/goat-office/app`, with a Cloudflare token exported as in step 1 and the `cloudflare.mjs` line from
 step 3 run first.
 
-## If the Lead can't run it
+## Set up with Claude Code ("Оффисоо холбо")
 
-The member installs it with Claude on their own computer instead. Tell them to open Claude Code in an empty folder
-and paste:
+A member with Claude Code can install the office there instead, and never makes a token: Claude Code logs in to
+Cloudflare in their browser (they press **Allow**) and follows `SETUP.md` in the repo. Use it when step 0 fails, or
+when the member asks. Tell them (in Mongolian) to open Claude Code and paste this line:
 
-> Clone https://github.com/SaagiiSG/goat-cash-office, check out the newest tag, run `npm ci`, `npx wrangler login`,
-> then `npm run deploy`. If deploy says the workers.dev name is unavailable, give me the link it prints so I can pick
-> my own name there, then deploy again. Set the three secrets with `npx wrangler secret put`: OFFICE_PASSWORD (ask me),
-> BOT_KEY and SESSION_SECRET (`openssl rand -hex 32` each).
-> At the end show me the workers.dev link and the BOT_KEY.
+> GOAT Cash Office-оо суулгаж өг: curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/SETUP.md ажиллуулаад тэр зааврыг дага.
 
-Then the member sends you the link and the BOT_KEY, and you do steps 5 to 7 with them. If `app/` isn't on your computer,
-fetch the two scripts first:
+For an update, the same line starts with `GOAT Cash Office-оо шинэчил:` instead.
+
+Claude Code ends by giving the member this message for you:
+
+```text
+Оффисоо холбо
+OFFICE_URL=https://goat-cash-office.<name>.workers.dev
+BOT_KEY=<64 characters>
+```
+
+Check both values first: OFFICE_URL must be `https://` then only lowercase letters, digits, dots and dashes, ending in
+`.workers.dev`; BOT_KEY must be exactly 64 characters of `0-9` and `a-f`. Otherwise ask the member to paste Claude
+Code's message again, whole. Then do step 2 (get the code, no deploy) and run, with the two values filled in:
 
 ```sh
-mkdir -p /workspace/goat-office && cd /workspace/goat-office
-for f in report.sh card.sh grok-link.sh customers.sh; do curl -sSfLO "https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/bot-kit/skills/goat-office-report/$f"; done
+cd /workspace/goat-office
+printf 'OFFICE_URL=%s\nBOT_KEY=%s\n' '<OFFICE_URL>' '<BOT_KEY>' > env && chmod 600 env
 ```
+
+Then do step 5 from its `cp` line (it must print `204`, then save your Grok id), step 7 and step 8, without the
+token lines. Never print BOT_KEY back. A message with a new BOT_KEY for an office you already have replaces `env` the
+same way; the bots read it from there.
