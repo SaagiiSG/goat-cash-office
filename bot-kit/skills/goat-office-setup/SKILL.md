@@ -20,20 +20,23 @@ node -v && npm -v && (git --version || true) && curl --version | head -1 && open
 Node must be **22.12 or newer**. If Node, npm, curl or openssl is missing and you can't install it, stop and use
 "If the Lead can't run it" at the end.
 
-## 1. Ask the member for three things
+## 1. Ask the member for two things
 
 Send these one at a time:
 
-1. **Cloudflare API token.** "dash.cloudflare.com → баруун дээд буланд профайл → My Profile → API Tokens →
-   Create Token → **Edit Cloudflare Workers** загварыг Use template → Account Resources: өөрийн account,
-   Zone Resources: All zones → Continue to summary → Create Token. Гарсан token-ийг энд хуулж өгнө үү."
-2. **Account ID.** "dash.cloudflare.com → Workers & Pages. Баруун талд **Account ID** гэж байгаа. Хуулж өгнө үү."
-3. **Office password.** "Оффисдоо нэвтрэх шинэ нууц үг сонгоно уу (өөр газар ашигладаггүй, 12+ тэмдэгт)."
+1. **Cloudflare API token.** Send this text with the link exactly as written (it opens Cloudflare's token form
+   already filled in):
+   "Энэ холбоосыг нээнэ үү (Cloudflare-д нэвтэрсэн байх):
+   https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=GOAT%20office
+   Доош гүйлгээд **Continue to summary** → **Create Token** дарна. Гарсан token-ийг хуулж энд өгнө үү."
+   If the member says the form opened empty: "**Create Token** → **Edit Cloudflare Workers** загварын хажууд
+   **Use template** → доош гүйлгээд **Continue to summary** → **Create Token**."
+2. **Office password.** "Оффисдоо нэвтрэх шинэ нууц үг сонгоно уу (өөр газар ашигладаггүй, 12+ тэмдэгт)."
 
-Keep them in shell variables for this run only:
+Don't ask for the Account ID: step 3 finds it from the token. Keep both in shell variables for this run only:
 
 ```sh
-export CLOUDFLARE_API_TOKEN='<token>' CLOUDFLARE_ACCOUNT_ID='<account id>'
+export CLOUDFLARE_API_TOKEN='<token>'
 OFFICE_PASSWORD='<password>'
 ```
 
@@ -48,7 +51,19 @@ TAG=$(git tag --sort=-v:refname | head -1); [ -z "$TAG" ] || git checkout --quie
 No git? Download the newest code instead:
 `mkdir -p app && curl -sSL https://api.github.com/repos/SaagiiSG/goat-cash-office/tarball | tar xz --strip-components=1 -C app && cd app`
 
-## 3. Install and deploy
+## 3. Find the account, install and deploy
+
+First the account and the web address. Pick a short name for the member's office address in Latin letters, from
+what you know of them (their business or name, for example `bat-shop`). The script finds the account from the token,
+keeps a workers.dev address the account already has, or registers this name (with 4 more characters if it's taken):
+
+```sh
+cd /workspace/goat-office/app
+OUT=$(node bot-kit/skills/goat-office-setup/cloudflare.mjs '<name>') && eval "$OUT" && echo "$CLOUDFLARE_ACCOUNT_ID $OFFICE_SUBDOMAIN"
+```
+
+If it prints an error instead, do what the error says, in Mongolian when it means asking the member, then run it
+again. Never pick an account for the member. Then install and deploy:
 
 ```sh
 cd /workspace/goat-office/app
@@ -57,10 +72,10 @@ npm run deploy 2>&1 | tee /tmp/goat-deploy.log
 OFFICE_URL=$(grep -Eo 'https://[a-z0-9.-]+\.workers\.dev' /tmp/goat-deploy.log | head -1); echo "$OFFICE_URL"
 ```
 
-Don't set `NODE_ENV=production` (it skips the build tools). If the account had no **workers.dev subdomain**,
-wrangler registers one by itself, named after the worker; if that fails because the name is taken, ask the member:
-"dash.cloudflare.com → Workers & Pages-ийг нээгээд өөрийн subdomain нэр сонгоно уу", then run `npm run deploy`
-again. If `OFFICE_URL` is empty, read the URL from the deploy log yourself.
+Don't set `NODE_ENV=production` (it skips the build tools). If `OFFICE_URL` is empty, read the URL from the deploy
+log yourself. If the deploy fails with `Authentication error [code: 10000]`, the token is missing a permission: ask
+the member for a new token made the other way in step 1 (the **Edit Cloudflare Workers** template), then run this
+step again.
 
 A brand-new workers.dev address needs a few minutes for its certificate. Until then curl fails with an SSL
 handshake error. Wait until this prints the version before step 5:
@@ -226,10 +241,11 @@ Office data stays: the database upgrades itself, and secrets stay set between de
 cd /workspace/goat-office/app && git fetch --tags --quiet && git tag --sort=-v:refname | head -1   # the newest
 ```
 
-If the newest tag is newer: ask for a Cloudflare token again (step 1, items 1–2), then
+If the newest tag is newer: ask for a Cloudflare token again (step 1, item 1), then
 
 ```sh
 cd /workspace/goat-office/app && git checkout --quiet "$(git tag --sort=-v:refname | head -1)"
+OUT=$(node bot-kit/skills/goat-office-setup/cloudflare.mjs office) && eval "$OUT"   # keeps the address the office has
 npm ci && npm run deploy
 cp bot-kit/skills/goat-office-report/report.sh bot-kit/skills/goat-office-report/card.sh bot-kit/skills/goat-office-report/hook.sh bot-kit/skills/goat-office-report/grok-link.sh bot-kit/skills/goat-office-report/customers.sh /workspace/goat-office/
 ```
@@ -250,7 +266,8 @@ download the tarball as in step 2 into a fresh `app`, then run the same `cp`.
 ## Change the password
 
 `printf '%s' '<new value>' | npx wrangler secret put OFFICE_PASSWORD`
-from `/workspace/goat-office/app`, with a Cloudflare token exported as in step 1.
+from `/workspace/goat-office/app`, with a Cloudflare token exported as in step 1 and the `cloudflare.mjs` line from
+step 3 run first.
 
 ## If the Lead can't run it
 
@@ -258,7 +275,8 @@ The member installs it with Claude on their own computer instead. Tell them to o
 and paste:
 
 > Clone https://github.com/SaagiiSG/goat-cash-office, check out the newest tag, run `npm ci`, `npx wrangler login`,
-> then `npm run deploy`. Set the three secrets with `npx wrangler secret put`: OFFICE_PASSWORD (ask me),
+> then `npm run deploy`. If deploy says the workers.dev name is unavailable, give me the link it prints so I can pick
+> my own name there, then deploy again. Set the three secrets with `npx wrangler secret put`: OFFICE_PASSWORD (ask me),
 > BOT_KEY and SESSION_SECRET (`openssl rand -hex 32` each).
 > At the end show me the workers.dev link and the BOT_KEY.
 
