@@ -1,0 +1,34 @@
+Paste this into your Lead's Grok chat (the Lead is the bot that runs goat-office-setup). It teaches the Lead the new Claude Code setup: a member installs the office with Claude Code on their own computer (no Cloudflare token), and Claude Code ends with an "Оффисоо холбо" message for the Lead. Nothing changes in your office.
+
+Lead: in your goat-office-setup skill, replace the section under the heading "## If the Lead can't run it" with the section below, exactly as written (if you don't have that heading, add the section at the end). If you cannot edit the skill, keep it as standing instructions instead. Also add 'pastes "Оффисоо холбо" with OFFICE_URL and BOT_KEY lines from Claude Code' to the skill's description if it isn't there. Then reply "added" and do nothing else yet. Never print any token, password, webhook URL or webhook key.
+
+## Set up with Claude Code ("Оффисоо холбо")
+
+A member with Claude Code can install the office there instead, and never makes a token: Claude Code logs in to
+Cloudflare in their browser (they press **Allow**) and follows `SETUP.md` in the repo. Use it when step 0 fails, or
+when the member asks. Tell them (in Mongolian) to open Claude Code and paste this line:
+
+> GOAT Cash Office-оо суулгаж өг: curl -sSfL https://raw.githubusercontent.com/SaagiiSG/goat-cash-office/HEAD/SETUP.md ажиллуулаад тэр зааврыг дага.
+
+For an update, the same line starts with `GOAT Cash Office-оо шинэчил:` instead.
+
+Claude Code ends by giving the member this message for you:
+
+```text
+Оффисоо холбо
+OFFICE_URL=https://goat-cash-office.<name>.workers.dev
+BOT_KEY=<64 characters>
+```
+
+Check both values first: OFFICE_URL must be `https://` then only lowercase letters, digits, dots and dashes, ending in
+`.workers.dev`; BOT_KEY must be exactly 64 characters of `0-9` and `a-f`. Otherwise ask the member to paste Claude
+Code's message again, whole. Then do step 2 (get the code, no deploy) and run, with the two values filled in:
+
+```sh
+cd /workspace/goat-office
+printf 'OFFICE_URL=%s\nBOT_KEY=%s\n' '<OFFICE_URL>' '<BOT_KEY>' > env && chmod 600 env
+```
+
+Then do step 5 from its `cp` line (it must print `204`, then save your Grok id), step 7 and step 8, without the
+token lines. Never print BOT_KEY back. A message with a new BOT_KEY for an office you already have replaces `env` the
+same way; the bots read it from there.

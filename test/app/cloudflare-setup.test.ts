@@ -101,6 +101,10 @@ describe('cloudflare.mjs: account and workers.dev address before deploy', () => 
     // The message Claude Code prints is the one the Lead's "Оффисоо холбо" section reads.
     expect(setup).toContain("printf 'Оффисоо холбо\\nOFFICE_URL=%s\\nBOT_KEY=%s\\n'")
     expect(skill).toMatch(/## Set up with Claude Code \("Оффисоо холбо"\)[\s\S]*OFFICE_URL=[\s\S]*BOT_KEY=/)
+    // Live Leads learn it from this paste, which must carry the skill's section word for word.
+    const update = raw(import.meta.glob('../../bot-kit/updates/claude-code-setup-lead.txt', { query: '?raw', import: 'default', eager: true }))
+    expect(update).toContain(skill.slice(skill.indexOf('## Set up with Claude Code')).trim())
+    expect(update).toContain('Then reply "added" and do nothing else yet.')
   })
 
   it('turns any wish into a valid workers.dev name', () => {
